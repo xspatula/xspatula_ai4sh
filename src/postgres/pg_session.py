@@ -131,11 +131,18 @@ def User_netrc_credentials(user_netrc_id):
         return None
 
     # Authenticate username, account and password
-    try:
-        username, account, password = secrets.authenticators( user_netrc_id )
+    entry = secrets.authenticators( user_netrc_id )
 
-    except Exception:
-        print ('❌ ERROR - Could not retrieve credentials for <%s> from .netrc file' %(user_netrc_id))
+    if entry is None:
+        print ('❌ ERROR - no entry <machine %s> in your .netrc file (~/.netrc)' %(user_netrc_id))
+        print ('    Add: machine %s login <user_name or email> password <password>' %(user_netrc_id))
+        print ('    or correct user_project.user_netrc_id in the scheme file.')
+        return None
+
+    username, account, password = entry
+
+    if not username or not password:
+        print ('❌ ERROR - .netrc entry <machine %s> has no login or no password' %(user_netrc_id))
         return None
 
     # Encode the password before sending it
@@ -216,11 +223,14 @@ def PG_user_status(environment_dot_file, user_netrc_id, user_name=None, user_psw
           holds a bcrypt hash, not a value the database can match with a plain equality check),
           then verifies the supplied plaintext password against the stored hash in Python via
           src.community.password.Verify_password.
-        - A row that doesn't exist and a row whose password doesn't match both return None,
-          so callers can't distinguish "unknown user" from "wrong password".
+        - Every failure prints its exact cause: no connection, no/incomplete .netrc entry, the user not in
+          community.user of the connected database (named), or a password mismatch. This is a local tool
+          and login_evaluation may read community.user anyway, so telling "unknown user" from "wrong
+          password" reveals nothing the caller could not query - and the connected database is the most
+          common cause (the env files point at another database than the scheme's project).
         - Closes the database session after the query.
 
-    @return Tuple containing user information (id, email, first_name, middle_name, last_name, user_name, stratum_code, status_code), or None if connection, credentials, or password verification fail; False if the database itself is not ready (not set up, or the login role lacks its rights there) - the reason is printed.
+    @return Tuple containing user information (id, email, first_name, middle_name, last_name, user_name, stratum_code, status_code), or False if the login failed for any reason - the reason is printed.
     """
 
     try:
@@ -234,7 +244,7 @@ def PG_user_status(environment_dot_file, user_netrc_id, user_name=None, user_psw
         print ('    Please check if the Postgres server is running and that you have access rights')
         print ('    error:', e)
 
-        return None
+        return False
 
     if user_netrc_id:
 
@@ -248,11 +258,20 @@ def PG_user_status(environment_dot_file, user_netrc_id, user_name=None, user_psw
     else:
         print ('❌ ERROR - No user credentials given, exiting')
 
-        return None
+        session._Close()
+
+        return False
 
     if not user_login_query_D or not user_login_query_D['user_name']:
 
-        return None
+        # The .netrc problem is already printed
+        session._Close()
+
+        return False
+
+    login = user_login_query_D['user_name']
+
+    source = ('.netrc <machine %s>' % user_netrc_id) if user_netrc_id else 'the scheme file (user_project)'
 
     # Decode password — kept as a Python value, NEVER embedded in the SQL string
     plaintext_password = b64decode(user_login_query_D['pswd']).decode('ascii')
@@ -297,9 +316,24 @@ def PG_user_status(environment_dot_file, user_netrc_id, user_name=None, user_psw
 
     row = session.cursor.fetchone()
 
-    if row is None or not Verify_password(plaintext_password, row[-1]):
+    db = session.conn.info.dbname
 
-        rec = None
+    if row is None:
+
+        print ('❌ ERROR - login <%s> (from %s) is not a user in database <%s>' % (login, source, db))
+        print ('    Looked up in community.user by %s.' % ('email' if '@' in login else 'user_name'))
+        print ('    The database is set by the env files in src/postgres/environment/, not by the scheme file.')
+        print ('    Wrong database? Run: python setup/switch_db.py <database>   (from the repository root)')
+        print ('    Right database? Correct the login in %s, or register the user.' % source)
+
+        rec = False
+
+    elif not Verify_password(plaintext_password, row[-1]):
+
+        print ('❌ ERROR - wrong password for user <%s> in database <%s>' % (login, db))
+        print ('    The password in %s does not match the one stored in community.user.' % source)
+
+        rec = False
 
     else:
 

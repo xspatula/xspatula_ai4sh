@@ -7,6 +7,7 @@ Created on 22 April 2026
 # Standard library imports
 import os
 import json
+from fnmatch import fnmatchcase
 from math import ceil
 
 # Third-party imports
@@ -33,7 +34,34 @@ from src.ai4sh.ml_setting import Spectra_colormap
 
 from src.ai4sh.parquet_units import Read_parquet_with_units, Find_selected_parquet
 
-from src.ai4sh.spectral_columns import Band_value, Is_band_col, Signal_type_of, SIGNAL_TYPE_LABELS
+from src.ai4sh.spectral_columns import Band_value, Is_band_col, Parse_band_col, Signal_type_of, SIGNAL_TYPE_LABELS
+
+from src.ai4sh.ml_transformers import Holdout_test_mask
+
+from src.ai4sh.machine_learning_preprocess import _resolve_dataframe, _is_spectral_col, _col_to_index
+
+# Columns never correlated (identifiers, location, depth)
+CORRELATION_SKIP_COLS = ('sample_id', 'sample_name', 'campaign_tag', 'sampling_log_tag', 'campaign_name',
+                         'latitude_dd', 'longitude_dd', 'profile_min', 'profile_max')
+
+# Default colour ramp of the correlation matrix: red (-1) - orange - yellow (0) - green - blue (+1)
+CORRELATION_COLORMAP = 'Spectral'
+
+# Above this number of features the coefficients are not written in the cells
+CORRELATION_MAX_ANNOTATED = 20
+
+# Kind of a spectral column (see _DERIVED_SPECTRAL_COL_RE in machine_learning_preprocess) → x-axis label.
+# None = the wavelength/wavenumber of the band (derivative columns d<n> carry the midpoint wavelength).
+SPECTRAL_KIND_AXIS = {'band': None, 'd': None, 'pc': 'Principal component', 'wc': 'Ward cluster',
+                      'wt': 'Wavelet coefficient'}
+
+
+def _Spectral_kind(col):
+    '''Return the kind of a spectral column: band (wl_*/wn_*), d (derivative), pc, wc or wt.'''
+    if Is_band_col(col):
+        return 'band'
+    s = str(col)
+    return s[:2] if s[:2] in ('pc', 'wc', 'wt') else 'd'
 
 def _spectra_x_axis(columns):
     '''Return (x_values, x_label) appropriate for the given spectral column list.'''
@@ -117,6 +145,14 @@ class Process_plot(Get_schema_table):
                                                 'plot_spectra_scaling_methods'):
 
             self._Plot_spectra_variable_scaling()
+
+        elif self.process_S.process.process == 'plot_correlation_matrix':
+
+            self._Plot_correlation_matrix()
+
+        elif self.process_S.process.process == 'plot_correlation_spectrum':
+
+            self._Plot_correlation_spectrum()
 
     # ------------------------------------------------------------------
     # Helpers
@@ -980,3 +1016,394 @@ class Process_plot(Get_schema_table):
             title='Variable scaling comparison',
             filename_stem='compare_variable_scaling',
             show=show, save=save, plot_dir=plot_dir)
+
+    # ------------------------------------------------------------------
+    # Correlation matrix
+    # ------------------------------------------------------------------
+
+    def _Expand_feature_array(self, df, raw):
+        '''Return the feature columns of df named in the feature_array parameter (in the given order, no duplicates).
+
+        Each entry is a column name or a glob pattern (e.g. "wl_nm_1*", "pc*", "class_*"). An empty
+        feature_array means all numeric columns that are neither metadata nor spectral bands.
+        '''
+        tokens = self._Parse_chemometrics_array(raw)
+
+        if not tokens:
+            return [c for c in df.columns if c not in CORRELATION_SKIP_COLS and not _is_spectral_col(c)
+                    and pd.api.types.is_numeric_dtype(df[c])]
+
+        features = []
+
+        for token in tokens:
+
+            hits = [c for c in df.columns if fnmatchcase(str(c), token)] if any(
+                ch in token for ch in '*?[') else ([token] if token in df.columns else [])
+
+            if not hits:
+                print('    ⚠️  feature "%s" not found in the dataframe — skipped' % token)
+
+            for c in hits:
+                if c not in features:
+                    features.append(c)
+
+        return features
+
+    def _Load_correlation_input(self, p):
+        '''Shared input of the correlation processes: resolve project_root_fp and the dataframe parameter
+        (raw / previous / file name), load the parquet, read the methods and drop the test_size holdout
+        (Holdout_test_mask, the same split as band selection and regression; 0 keeps all samples).
+
+        Also sets self.companion_D: the companion JSON ({stem}.json) of the parquet, {} if there is none.
+
+        Returns (project_root_fp, df, stem, methods, holdout_txt), or None (error printed).
+        '''
+        project_root_fp = str(p.project_root_fp).strip()
+        if not os.path.isabs(project_root_fp):
+            project_root_fp = Get_project_path(self.project_root_FP, project_root_fp)
+        if not os.path.exists(project_root_fp):
+            print('    ERROR: project_root_fp not found: %s' % project_root_fp)
+            return None
+
+        methods = [m for m in ('spearman', 'pearson') if getattr(p, m, m == 'spearman')]
+        if not methods:
+            print('    ERROR: set spearman and/or pearson to true.')
+            return None
+
+        parquet_fpn = _resolve_dataframe(project_root_fp, getattr(p, 'dataframe', 'raw') or 'raw')
+        if parquet_fpn is None:
+            return None
+
+        df, units_D = Read_parquet_with_units(parquet_fpn)
+        stem = os.path.splitext(os.path.basename(parquet_fpn))[0]
+
+        self.companion_D = {}
+        companion_fpn = os.path.splitext(parquet_fpn)[0] + '.json'
+        if os.path.exists(companion_fpn):
+            with open(companion_fpn) as f:
+                self.companion_D = json.load(f)
+
+        if units_D:
+            self.signal_label = SIGNAL_TYPE_LABELS[
+                Signal_type_of(units_D, [c for c in df.columns if Is_band_col(c)])]
+
+        if self.verbose >= 1:
+            print('    Loaded %d rows from %s' % (len(df), os.path.basename(parquet_fpn)))
+
+        test_size = float(getattr(p, 'test_size', 0.2) or 0)
+        if test_size > 0:
+            test_mask, key_col = Holdout_test_mask(df, test_size)
+            df = df.loc[~test_mask]
+            holdout_txt = 'holdout %.0f%% (%s)' % (100 * test_size, key_col)
+        else:
+            holdout_txt = 'no holdout'
+
+        return project_root_fp, df, stem, methods, holdout_txt
+
+    def _Correlation_heatmap(self, corr_lower, corr_upper, labels, colormap, title, ann, show, save, plot_dir,
+                             filename):
+        '''Draw a correlation matrix. corr_upper None → one method in the full matrix; otherwise corr_lower is
+        drawn below and corr_upper above the diagonal (the diagonal left blank).'''
+
+        n = len(labels)
+
+        mat = corr_lower.values.copy()
+
+        if corr_upper is not None:
+            upper = np.triu_indices(n, 1)
+            mat[upper] = corr_upper.values[upper]
+            np.fill_diagonal(mat, np.nan)
+
+        size = max(5.0, 0.55 * n + 2.5)
+
+        fig, ax = plt.subplots(figsize=(size + 1.0, size))
+
+        cmap = plt.get_cmap(colormap).copy()
+        cmap.set_bad('white')
+
+        im = ax.imshow(np.ma.masked_invalid(mat), cmap=cmap, vmin=-1, vmax=1)
+
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label='correlation')
+
+        ax.set_xticks(range(n))
+        ax.set_yticks(range(n))
+
+        fontsize = 9 if n <= 12 else max(5, 9 - (n - 12) // 4)
+
+        ax.set_xticklabels(labels, rotation=90, fontsize=fontsize)
+        ax.set_yticklabels(labels, fontsize=fontsize)
+
+        if n <= CORRELATION_MAX_ANNOTATED:
+            for i in range(n):
+                for j in range(n):
+                    v = mat[i, j]
+                    if np.isnan(v):
+                        continue
+                    # dark text on the light (yellow) middle of the ramp, white on the saturated ends
+                    ax.text(j, i, '%.2f' % v, ha='center', va='center', fontsize=fontsize - 1,
+                            color='white' if abs(v) > 0.6 else 'black')
+
+        ax.set_title(title, fontsize=11)
+        ax.set_xlabel(ann, fontsize=8)
+
+        plt.tight_layout()
+
+        if save and plot_dir:
+            fpn = os.path.join(plot_dir, filename)
+            fig.savefig(fpn, dpi=150, bbox_inches='tight')
+            if self.verbose >= 1:
+                print('    Plot saved: %s' % fpn)
+
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)
+
+    def _Plot_correlation_matrix(self):
+        '''Spearman and/or Pearson correlation between indicators, covariates, spectral bands or components.
+
+        Correlation is pairwise (each pair uses the samples where both features have values) and computed on
+        the training samples only: the test_size holdout (Holdout_test_mask, the same split as the band
+        selection and regression processes) is left out, so a correlation used to choose features never sees
+        the test samples. test_size 0 uses all samples.
+        '''
+        p = self.process_S.process.parameters
+
+        loaded = self._Load_correlation_input(p)
+        if loaded is None:
+            return
+        project_root_fp, df, stem, methods, holdout_txt = loaded
+
+        features = self._Expand_feature_array(df, getattr(p, 'feature_array', ''))
+
+        nominal = [c for c in features if not pd.api.types.is_numeric_dtype(df[c])]
+        if nominal:
+            print('    ⚠️  nominal (class) features can not be correlated — skipped: %s' % ', '.join(nominal))
+            features = [c for c in features if c not in nominal]
+
+        if len(features) < 2:
+            print('    ERROR: at least 2 numeric features are needed, found: %s' % features)
+            return
+
+        # Transformation only changes Pearson (Spearman is rank based, so any monotone transform leaves it
+        # unchanged); standardisation (an affine rescaling) changes neither, so it is not applied.
+        transform_dict = {}
+        if 'pearson' in methods:
+            try:
+                df, transform_dict = apply_transformations(df, [f for f in features if not _is_spectral_col(f)],
+                                                           getattr(p, 'transformation', 'default'), self.verbose)
+            except (FileNotFoundError, ValueError) as e:
+                print('    ERROR: %s' % e)
+                return
+
+        data = df[features].astype(float)
+
+        # Pairwise sample counts, reported as the min - max over all pairs
+        valid = data.notna().astype(int)
+        n_pairs = valid.T.dot(valid).values[np.triu_indices(len(features), 1)]
+
+        corr_D = {m: data.corr(method=m) for m in methods}
+
+        # Labels: plot symbol label (fallback the column name), with the transform for Pearson
+        symbols = self._Load_feature_symbols()
+        transforms = {f: t for f, t in transform_dict.items() if t != 'linear'}
+        labels = []
+        for f in features:
+            label = symbols.get(f, {}).get('label', f)
+            if f in transforms:
+                label = '%s(%s)' % (transforms[f], label)
+            labels.append(label)
+
+        ann = 'n=%d-%d pairwise  %s  %s' % (n_pairs.min(), n_pairs.max(), holdout_txt, stem)
+        if transforms and len(methods) == 2:
+            ann += '\nPearson on transformed values; Spearman unaffected (rank based)'
+
+        colormap = str(getattr(p, 'colormap', 'default') or 'default').strip()
+        if colormap.lower() == 'default':
+            colormap = CORRELATION_COLORMAP
+
+        show = getattr(p, 'show', True)
+        save = getattr(p, 'save', False)
+        plot_dir = self._Build_plot_output_path(project_root_fp) if save else None
+
+        if self.verbose >= 1:
+            for m in methods:
+                print('\n    %s correlation (%d features):' % (m.capitalize(), len(features)))
+                print(corr_D[m].round(2).to_string())
+
+        if save:
+            for m in methods:
+                fpn = os.path.join(plot_dir, 'correlation_%s_%s.csv' % (m, stem))
+                corr_D[m].to_csv(fpn, float_format='%.4f')
+                if self.verbose >= 1:
+                    print('    Table saved: %s' % fpn)
+
+        if len(methods) == 2:
+            self._Correlation_heatmap(corr_D['spearman'], corr_D['pearson'], labels, colormap,
+                                      'Correlation: Spearman (lower) / Pearson (upper)', ann,
+                                      show, save, plot_dir, 'correlation_spearman_pearson_%s.png' % stem)
+        else:
+            m = methods[0]
+            self._Correlation_heatmap(corr_D[m], None, labels, colormap, '%s correlation' % m.capitalize(), ann,
+                                      show, save, plot_dir, 'correlation_%s_%s.png' % (m, stem))
+
+    # ------------------------------------------------------------------
+    # Correlation spectrum
+    # ------------------------------------------------------------------
+
+    def _Plot_correlation_spectrum(self):
+        '''Correlation of each indicator (or covariate) with every spectral band, plotted against wavelength.
+
+        One line per indicator, one panel per method (Spearman, Pearson). The band with the strongest absolute
+        correlation is marked per indicator. Spectral columns are the bands (wl_*/wn_*) or the derived columns of
+        a preprocessed dataframe: derivatives (d<nm>, plotted at the midpoint wavelength), principal components
+        (pc<n>), Ward clusters (wc<n>) or wavelet coefficients (wt<n>). Same input, holdout and pairwise
+        handling as plot_correlation_matrix.
+        '''
+        p = self.process_S.process.parameters
+
+        loaded = self._Load_correlation_input(p)
+        if loaded is None:
+            return
+        project_root_fp, df, stem, methods, holdout_txt = loaded
+
+        # Spectral columns: bands (wl_*/wn_*) or derived columns (d<nm>, pc<n>, wc<n>, wt<n>). A dataframe
+        # with several kinds (e.g. a derivative appended to the bands) uses the last kind, i.e. the latest
+        # preprocessing step.
+        spectral_cols = [c for c in df.columns if _is_spectral_col(c)]
+        if not spectral_cols:
+            print('    ERROR: no spectral columns (wl_*, wn_*, d*, pc*, wc*, wt*) in the dataframe.')
+            return
+        kind = _Spectral_kind(spectral_cols[-1])
+        band_cols = [c for c in spectral_cols if _Spectral_kind(c) == kind]
+        skipped = len(spectral_cols) - len(band_cols)
+        if skipped and self.verbose >= 1:
+            print('    Note: %d spectral columns of another kind than "%s" are not plotted' % (skipped, kind))
+        x_vals = [_col_to_index(c) for c in band_cols]
+
+        if kind == 'band':
+            domain, unit, _ = Parse_band_col(band_cols[0])
+            x_label = '%s (%s)' % ('Wavelength' if domain == 'wl' else 'Wavenumber', unit)
+        elif kind == 'd':
+            x_label = 'Wavelength (nm), derivative midpoint'
+        else:
+            x_label = SPECTRAL_KIND_AXIS[kind]
+
+        # Spectral signal named in the title: the preprocessing chain of a derived dataframe, else the signal type
+        chain = [str(st.get('id', st.get('process', ''))) for st in self.companion_D.get('preprocessing_chain', [])]
+        signal_txt = 'chain: %s' % '+'.join(chain) if chain else self.signal_label
+
+        # Optional wavelength window
+        band_min = getattr(p, 'band_min', None)
+        band_max = getattr(p, 'band_max', None)
+        keep = [i for i, x in enumerate(x_vals)
+                if (band_min in (None, '', 0) or x >= float(band_min))
+                and (band_max in (None, '', 0) or x <= float(band_max))]
+        band_cols = [band_cols[i] for i in keep]
+        x_vals = [x_vals[i] for i in keep]
+        if len(band_cols) < 2:
+            print('    ERROR: fewer than 2 bands inside band_min - band_max.')
+            return
+
+        indicators = [c for c in self._Parse_chemometrics_array(getattr(p, 'indicator_array', ''))]
+        if not indicators:
+            indicators = [c for c in df.columns if c not in CORRELATION_SKIP_COLS and not _is_spectral_col(c)
+                          and pd.api.types.is_numeric_dtype(df[c])]
+        missing = [c for c in indicators if c not in df.columns]
+        if missing:
+            print('    ⚠️  not in the dataframe — skipped: %s' % ', '.join(missing))
+        nominal = [c for c in indicators if c in df.columns and not pd.api.types.is_numeric_dtype(df[c])]
+        if nominal:
+            print('    ⚠️  nominal (class) features can not be correlated — skipped: %s' % ', '.join(nominal))
+        indicators = [c for c in indicators if c in df.columns and c not in nominal]
+        if not indicators:
+            print('    ERROR: no numeric indicators to correlate.')
+            return
+
+        transform_dict = {}
+        if 'pearson' in methods:
+            try:
+                df, transform_dict = apply_transformations(df, indicators, getattr(p, 'transformation', 'default'),
+                                                           self.verbose)
+            except (FileNotFoundError, ValueError) as e:
+                print('    ERROR: %s' % e)
+                return
+
+        X = df[band_cols].astype(float)
+
+        # corr_D[method]: DataFrame bands x indicators; each indicator uses the samples where it has a value
+        corr_D = {}
+        n_D = {}
+        for m in methods:
+            cols = {}
+            for ind in indicators:
+                y = df[ind].astype(float)
+                ok = y.notna() & X.notna().all(axis=1)
+                n_D[ind] = int(ok.sum())
+                cols[ind] = X.loc[ok].corrwith(y.loc[ok], method=m) if n_D[ind] > 2 else pd.Series(np.nan, index=band_cols)
+            corr_D[m] = pd.DataFrame(cols, index=band_cols)
+
+        symbols = self._Load_feature_symbols()
+        # Line colours: default = the plot symbol colour of each indicator (tab10 when it has none or a grey
+        # placeholder); a colormap name colours the indicators along that ramp instead
+        colormap = str(getattr(p, 'colormap', 'default') or 'default').strip()
+        use_symbols = colormap.lower() == 'default'
+        palette = (plt.get_cmap('tab10')(np.arange(10)) if use_symbols
+                   else plt.get_cmap(colormap)(np.linspace(0, 1, max(len(indicators), 2))))
+
+        show = getattr(p, 'show', True)
+        save = getattr(p, 'save', False)
+        plot_dir = self._Build_plot_output_path(project_root_fp) if save else None
+
+        fig, axes = plt.subplots(len(methods), 1, figsize=(10, 3.8 * len(methods)), sharex=True, squeeze=False)
+
+        for ax, m in zip(axes[:, 0], methods):
+            ax.axhline(0, color='grey', linewidth=0.8)
+            for k, ind in enumerate(indicators):
+                sym = symbols.get(ind, {})
+                color = palette[k % len(palette)]
+                if use_symbols and sym.get('color') not in (None, 'grey'):
+                    color = sym['color']
+                label = sym.get('label', ind)
+                if m == 'pearson' and transform_dict.get(ind, 'linear') != 'linear':
+                    label = '%s(%s)' % (transform_dict[ind], label)
+                r = corr_D[m][ind]
+                ax.plot(x_vals, r.values, color=color, linewidth=1.5, marker='.' if len(x_vals) <= 30 else None,
+                        label='%s  n=%d' % (label, n_D[ind]))
+                if r.notna().any():
+                    i_max = int(np.nanargmax(np.abs(r.values)))
+                    ax.plot(x_vals[i_max], r.values[i_max], 'o', color=color, markersize=5)
+                    ax.annotate('%g' % x_vals[i_max], (x_vals[i_max], r.values[i_max]), fontsize=7,
+                                xytext=(3, 4), textcoords='offset points', color=color)
+            ax.set_ylim(-1, 1)
+            ax.set_ylabel('%s r' % m.capitalize())
+            ax.grid(alpha=0.3)
+            ax.legend(fontsize=8, loc='best')
+
+        axes[-1, 0].set_xlabel(x_label)
+        axes[0, 0].set_title('Correlation spectrum — %s  (%s, %s)' % (stem, holdout_txt, signal_txt),
+                             fontsize=10)
+        plt.tight_layout()
+
+        if self.verbose >= 1:
+            for m in methods:
+                r = corr_D[m]
+                best = pd.DataFrame({'band': r.abs().idxmax(), 'r': [r.loc[r[c].abs().idxmax(), c]
+                                     if r[c].notna().any() else np.nan for c in r.columns]})
+                print('\n    %s: strongest band per indicator\n%s' % (m.capitalize(), best.round(3).to_string()))
+
+        if save:
+            for m in methods:
+                fpn = os.path.join(plot_dir, 'correlation_spectrum_%s_%s.csv' % (m, stem))
+                corr_D[m].to_csv(fpn, float_format='%.4f')
+                if self.verbose >= 1:
+                    print('    Table saved: %s' % fpn)
+            fpn = os.path.join(plot_dir, 'correlation_spectrum_%s_%s.png' % ('_'.join(methods), stem))
+            fig.savefig(fpn, dpi=150, bbox_inches='tight')
+            if self.verbose >= 1:
+                print('    Plot saved: %s' % fpn)
+
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)

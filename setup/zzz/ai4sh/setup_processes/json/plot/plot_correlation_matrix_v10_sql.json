@@ -1,0 +1,100 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "plot",
+        "process": "plot_correlation_matrix",
+        "min_user_stratum": 1,
+        "title": "Plot correlation matrix",
+        "label": "Plot correlation matrix."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "project_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "The root fp of the project"
+            },
+            {
+              "parameter": "dataframe",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "raw",
+              "hint": "The dataframe to use as input: raw = the selected dataset, previous = the latest saved parquet file, or the name of a parquet file (spectra derived in earlier steps, e.g. derivatives or PCA)."
+            },
+            {
+              "parameter": "test_size",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.2,
+              "hint": "Fraction of samples held out (same sample-id hash split as band selection and regression) and left out of the correlation; 0 uses all samples."
+            },
+            {
+              "parameter": "feature_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "List of features to correlate: indicators, covariates, spectral bands or components; glob patterns allowed (e.g. wl_nm_1*, pc*). Empty = all numeric non-spectral columns."
+            },
+            {
+              "parameter": "targetfeaturesymbols",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Plot symbol set (or JSON file) giving the feature labels; features without a symbol are labelled by column name."
+            },
+            {
+              "parameter": "transformation",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Indicator transformation applied before the Pearson correlation (Spearman is rank based and unaffected): default = the predefined transformation per indicator, none skips all transformations."
+            },
+            {
+              "parameter": "spearman",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True for using Spearman correlation"
+            },
+            {
+              "parameter": "pearson",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True for using Pearson correlation"
+            },
+            {
+              "parameter": "colormap",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Colour ramp of the correlation matrix: a matplotlib colormap name, or default = Spectral (red -1, yellow 0, blue +1)."
+            },
+            {
+              "parameter": "show",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True or false if you want to show the plot on screen"
+            },
+            {
+              "parameter": "save",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True to save the plot (png) and the correlation table(s) (csv) to the plot folder"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

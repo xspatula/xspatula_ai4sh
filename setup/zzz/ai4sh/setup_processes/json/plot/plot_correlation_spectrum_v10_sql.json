@@ -1,0 +1,114 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "plot",
+        "process": "plot_correlation_spectrum",
+        "min_user_stratum": 1,
+        "title": "Plot correlation spectrum",
+        "label": "Plot the correlation between indicators and every spectral band against wavelength."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "project_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "The root fp of the project"
+            },
+            {
+              "parameter": "dataframe",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "raw",
+              "hint": "The dataframe to use as input: raw = the selected dataset, previous = the latest saved parquet file, or the name of a parquet file (spectra derived in earlier steps, e.g. derivatives or PCA)."
+            },
+            {
+              "parameter": "test_size",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.2,
+              "hint": "Fraction of samples held out (same sample-id hash split as band selection and regression) and left out of the correlation; 0 uses all samples."
+            },
+            {
+              "parameter": "indicator_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "List of indicators (or numeric covariates) to correlate with the bands. Empty = all numeric non-spectral columns."
+            },
+            {
+              "parameter": "band_min",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0,
+              "hint": "Lowest wavelength/wavenumber (or component) to include; 0 = no lower limit."
+            },
+            {
+              "parameter": "band_max",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0,
+              "hint": "Highest wavelength/wavenumber (or component) to include; 0 = no upper limit."
+            },
+            {
+              "parameter": "targetfeaturesymbols",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Plot symbol set (or JSON file) giving the indicator labels and line colours."
+            },
+            {
+              "parameter": "transformation",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Indicator transformation applied before the Pearson correlation (Spearman is rank based and unaffected): default = the predefined transformation per indicator, none skips all transformations."
+            },
+            {
+              "parameter": "spearman",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True for Spearman correlation"
+            },
+            {
+              "parameter": "pearson",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True for Pearson correlation"
+            },
+            {
+              "parameter": "colormap",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Line colours: default = the plot symbol colour of each indicator, or a matplotlib colormap name."
+            },
+            {
+              "parameter": "show",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True or false if you want to show the plot on screen"
+            },
+            {
+              "parameter": "save",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True to save the plot (png) and the band x indicator correlation table(s) (csv) to the plot folder"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

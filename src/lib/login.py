@@ -114,17 +114,10 @@ def Project_login(default_parameter_D):
 
         return None
     
-    if rec is False:
-
-        # Database not ready (not set up / login role without rights) - the reason is already printed
-        return None
-
     if not rec:
 
-        user_project_D = default_parameter_D['user_project']
-
-        print ('❌ ERROR: unrecognised user (%s) - exiting' %(user_project_D.get('user_name') or user_project_D.get('user_netrc_id')))
-
+        # Login failed - PG_user_status has printed the cause (connection, .netrc entry, user not in the
+        # connected database, wrong password, or database not set up / role without rights)
         return None
     # TG TODO - this param is duplicated in the PG_user_status function - should be defined in one place only
     params = ['id', 'email', 'first_name', 'middle_name', 'last_name', 'user_name', 'stratum_code', 'status_code']
