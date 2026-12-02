@@ -2570,7 +2570,7 @@ class Process_ml_preprocess(Get_schema_table):
     # ------------------------------------------------------------------ individual steps
 
     def _Spectra_wavelet(self):
-        '''Discrete wavelet transform: denoise (same bands, .wd) or the coefficients as features (wt1 .. wtn, .wt).'''
+        '''Discrete wavelet transform: denoise (same bands, .wd<level>) or the coefficients as features (wt1 .. wtn, .wt<level>[d<details>]).'''
         p   = self.process_S.process.parameters
         ext = _name_extension(p)
         if ext is None:
@@ -2818,7 +2818,7 @@ class Process_ml_preprocess(Get_schema_table):
             # Share of the total spectral variance captured by the components (PCA score variances)
             total = float(inp['spec_df'].values.astype(float).var(axis=0).sum())
             share = float(spec_out.values.var(axis=0).sum()) / total if total > 0 else float('nan')
-            return spec_out, cols_out, '%s %d (%.1f %% variance)' % (method.upper(), len(cols_out), 100 * share)
+            return spec_out, cols_out, '%s %d (%.2f %% variance)' % (method.upper(), len(cols_out), 100 * share)
 
         confirm = True
         if len(inputs) > 1:

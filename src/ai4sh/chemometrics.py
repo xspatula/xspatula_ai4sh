@@ -247,8 +247,17 @@ def Wavelet_settings(cfg):
 
 
 def Wavelet_abbrev(cfg):
-    '''File abbreviation: wd (denoise) or wt (coefficients).'''
-    return 'wd' if Wavelet_settings(cfg)['mode'] == 'denoise' else 'wt'
+    '''File abbreviation with the settings that change the output, so runs do not overwrite each other:
+    wd<level> (denoise) or wt<level>[d<details>] (coefficients), plus -<wavelet> when not db4.
+    E.g. wd3, wt3, wt4d1, wt3-sym8, wt3-bior1p3 (a dot in the wavelet name becomes p, since . separates steps).
+    The level is the requested one (apply_wavelet may cap it).
+    '''
+    s = Wavelet_settings(cfg)
+    if s['mode'] == 'denoise':
+        abbrev = 'wd%d' % s['level']
+    else:
+        abbrev = 'wt%d' % s['level'] + ('d%d' % s['details'] if s['details'] else '')
+    return abbrev if s['wavelet'] == 'db4' else '%s-%s' % (abbrev, s['wavelet'].replace('.', 'p'))
 
 
 def apply_wavelet(df, columns, cfg):
