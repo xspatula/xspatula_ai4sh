@@ -145,29 +145,23 @@ def Check_param_instance(p, typeD, process_D, json_file_FN, p_str):
 
             process_D[p] = int(process_D[p])
 
-    elif typeD[p].lower()[0:3] == 'flo':
+    elif typeD[p].lower()[0:3] in ['flo', 'rea']:
 
         if not isinstance(process_D[p], float):
 
             if not isinstance(process_D[p], int):
 
-                error_msg = '          ❌ ERROR parameter %s is neither a float nor an integer (%s)\n' %(p,process_D[p])
+                if isinstance(process_D[p], str) and process_D[p].replace('.','',1).replace('-','',1).isdigit():
 
-                _Print_error_msg(error_msg)
+                    process_D[p] = float(process_D[p])
 
-                return None
+                else:
 
-    elif typeD[p].lower()[0:3] == 'rea':
+                    error_msg = '          ❌ ERROR parameter %s is neither a float nor an integer (%s)\n' %(p,process_D[p])
 
-        if not isinstance(process_D[p], float):
+                    _Print_error_msg(error_msg)
 
-            if not isinstance(process_D[p], int):
-
-                error_msg = '          ❌ ERROR parameter %s is neither a real nor an integer (%s)\n' %(p,process_D[p])
-
-                _Print_error_msg(error_msg)
-
-                return None
+                    return None
 
     elif typeD[p].lower()[0:3] == 'boo':
 
