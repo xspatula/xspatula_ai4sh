@@ -1,0 +1,100 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "plot",
+        "process": "plot_group_scatter",
+        "min_user_stratum": 1,
+        "title": "Plot group scatter",
+        "label": "Scatter plot of observations coloured and marked by group (provision serial nr, observation log, sampling log, campaign or dataset) for comparing instruments or logs."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "project_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "The root fp of the project"
+            },
+            {
+              "parameter": "dataframe",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "raw",
+              "hint": "The select_observations Parquet to plot: raw = the selected file in project_root_fp, previous = the latest registered, or a parquet file name"
+            },
+            {
+              "parameter": "plot_type",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "indicator_scatter",
+              "hint": "indicator_scatter (default): every pair of indicator_array, coloured by group; strip: values per group (jittered) with the group median, one panel per indicator"
+            },
+            {
+              "parameter": "group_by",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "serial_nr",
+              "hint": "Column to colour/mark by: serial_nr (provision serial nr, default), observation_log, sampling_log, campaign or dataset"
+            },
+            {
+              "parameter": "indicator_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Indicators to plot (columns of the Parquet); empty = all indicators of the selection"
+            },
+            {
+              "parameter": "observation_log_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: restrict to observation logs (names or tags), e.g. one site, so a site effect is not read as an instrument bias"
+            },
+            {
+              "parameter": "mark_below_dl",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True draws values replacing a below-detection-limit recording as hollow markers"
+            },
+            {
+              "parameter": "log_scale",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True for log axes; values <= 0 are left out"
+            },
+            {
+              "parameter": "targetfeaturesymbols",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Plot symbol set (or JSON file) giving the feature labels; features without a symbol are labelled by column name."
+            },
+            {
+              "parameter": "show",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True or false if you want to show the plot on screen"
+            },
+            {
+              "parameter": "save",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True to save the plot (png) to the plot folder under project_root_fp"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

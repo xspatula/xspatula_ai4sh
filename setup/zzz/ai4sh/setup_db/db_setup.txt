@@ -201,6 +201,11 @@ observation_utility/provision_v10_sql.json
 # requires: provision, indicator, method, unit.
 observation_utility/provision_indicator_v10_sql.json
 
+# Detection limit solve: catalogue of functions (dl, dl/2 ...) for replacing observations recorded as below the detection limit (<DL).
+# Detection limit: limit per provision (optionally per serial nr), indicator and unit, and the solve function to apply.
+# requires: provision, provision_serial_nr, indicator, unit.
+observation_utility/detection_limit_v10_sql.json
+
 # Spectrometer for spectral sensors and wavelength.
 # requires: provision
 observation_utility/spectrometer_v10_sql.json

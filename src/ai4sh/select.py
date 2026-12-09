@@ -20,6 +20,11 @@ process: numeric indicators (observation_measurement), nominal indicators (obser
 and landscape classes joined by position (landscape.<name>_observation). The same indicator (e.g. pH)
 can thus be an indicator in one selection and a covariate in another.
 
+The process select_observations (_Select_observations) is not for machine learning: it saves the numeric
+indicators unaggregated, one row per observation, with the columns that group observations - dataset, campaign,
+sampling_log and observation_log tags and the provision serial nr (OBSERVATION_GROUP_COLUMNS) - and per indicator
+below_dl__{indicator} and uncertain__{indicator} flags. Used by plot_group_scatter to compare instruments (serial nr) or logs/campaigns.
+
 Separate selections are joined into one project dataset by the process compile_dataset (_Compile_dataset),
 on the key column sample_id.
 
@@ -140,6 +145,19 @@ def Valid_unit_range(unit):
     return None
 
 
+# select_observations: one row per observation; the group columns plot_group_scatter can colour by
+OBSERVATION_KEY_COLUMNS = ['observation_id', 'sample_id', 'sample_name', 'dataset_tag', 'campaign_tag',
+                           'sampling_log_tag', 'observation_log_name', 'observation_log_tag', 'provision_serial_nr',
+                           'subsample', 'replicate', 'observed_at', 'latitude_dd', 'longitude_dd',
+                           'profile_min', 'profile_max']
+
+# Prefix of the per indicator flag column: True where the value replaces a recording below the detection limit
+BELOW_DL_PREFIX = 'below_dl__'
+
+# Prefix of the per indicator flag column: True where a negative recording was stored as its absolute value
+UNCERTAIN_PREFIX = 'uncertain__'
+
+
 class Process_select(Get_schema_table):
     '''Select spectra, indicators and covariates from the database and save locally as Parquet.'''
 
@@ -166,6 +184,10 @@ class Process_select(Get_schema_table):
         elif process == 'compile_dataset':
 
             self._Compile_dataset()
+
+        elif process == 'select_observations':
+
+            self._Select_observations()
 
         elif process == 'identify_indicator':
 
@@ -799,13 +821,14 @@ class Process_select(Get_schema_table):
 
         return joined
 
-    def _Ml_output_paths(self, role, scope_D, spectra_D, indicators, covariates):
+    def _Ml_output_paths(self, role, scope_D, spectra_D, indicators, covariates, provision=None):
         '''Build the output paths from tags.
 
         Defaults (when the parameter is empty or "default"):
             output_root_fp  ./data (relative to the project root)
             output_sub_fp   {role}/{spectra provision tag}/{preparation alias}/{scope tag}   (spectra, all)
                             {role}/{scope tag}                                               (indicator, covariate)
+                            {role}/{provision tag}/{scope tag}                               (observation, provision given)
             output_name     {begin}-{end}_{bandwidth}                                        (spectra)
                             {aliases}_{min_profile}-{max_profile}                            (indicator, covariate)
                             {begin}-{end}_{bandwidth}+{indicator aliases}[+{covariate aliases}]_{min}-{max}  (all)
@@ -837,6 +860,9 @@ class Process_select(Get_schema_table):
 
             if spectra_D:
                 sub_L.extend([spectra_D['provision'][2], spectra_D['preparation'][2] if spectra_D['preparation'] else 'all-prep'])
+
+            elif provision:
+                sub_L.append(provision[2])
 
             sub_L.append(scope_D['scope_tag'])
 
@@ -1631,6 +1657,221 @@ class Process_select(Get_schema_table):
         Register_parquet(data_fpn, self.process_S.process.process, note)
 
         print('    Saved %d samples → %s' % (len(df), data_fpn))
+
+    def _Select_observations(self):
+        '''Select numeric indicators unaggregated - one row per observation - with the group columns
+        (OBSERVATION_KEY_COLUMNS: dataset/campaign/sampling_log/observation_log tags, provision serial nr) and per
+        indicator a flag column below_dl__{indicator}, and save as Parquet + params JSON (role observation).
+
+        Same scope, depth, data_range, observation_log_array and unit translation as select_indicator_only;
+        provision (optional) restricts to the observation logs of one provision (instrument or service).
+        '''
+        p = self.process_S.process.parameters
+
+        scope_D = self._Resolve_scope()
+
+        if not scope_D:
+            return
+
+        provision = None
+
+        if self._Param('provision'):
+
+            provision = self._Find_one('observation_utility', 'provision', self._Param('provision'))
+
+            if not provision:
+                return
+
+        features, not_found = self._Resolve_features(self._Parse_array('indicator_array'))
+
+        nominal = [f['label'] for f in features if f['kind'] != 'measurement']
+
+        if nominal:
+            print('    ⚠️  select_observations takes numeric indicators only, skipped: %s' % nominal)
+
+        indicators = [f for f in features if f['kind'] == 'measurement']
+
+        if not_found:
+
+            print('    ❌ ERROR: not found as indicator: %s' % not_found)
+
+            if not indicators or not self._Confirm_missing(not_found, 'indicator'):
+                return
+
+        if not indicators:
+
+            print('    ❌ ERROR: select_observations requires numeric indicators in indicator_array')
+
+            return
+
+        out_dir, params_fpn, data_fpn, output_name = self._Ml_output_paths('observation', scope_D, None, indicators, [],
+                                                                           provision)
+
+        if os.path.exists(data_fpn) and not self.process_S.process.overwrite:
+
+            print('    Subset already exists, skipping: %s' % data_fpn)
+
+            return
+
+        # ---- Retrieve: one row per measurement ----
+        label_D = {f['id']: f['label'] for f in indicators}
+
+        recs = self.pg_ai4sh_C._Retrieve_observations_for_scope(
+            scope_D, list(label_D), self.pg_session_C, self._Parse_array('observation_log_array'),
+            provision[0] if provision else None)
+
+        if not recs:
+
+            print('    ⚠️  No observations found for %s' % scope_D['scope_tag'])
+
+            return
+
+        obs_cols = ['observation_id', 'sample_id', 'observation_log_name', 'observation_log_tag', 'provision_serial_nr',
+                    'subsample', 'replicate', 'observed_at']
+
+        lab_df = pd.DataFrame([r[:8] + (label_D[r[8]], r[9], bool(r[10]), bool(r[11]), r[12]) for r in recs],
+                              columns=obs_cols + ['label', 'value', 'below_dl', 'uncertain', 'unit_name'])
+
+        translated = self._Translate_units(lab_df)
+
+        if translated is None:
+            return
+
+        lab_df, units_D, _ = translated
+
+        lab_df = self._Screen_values(lab_df, units_D)
+
+        # ---- Wide: one row per observation, a value and a below_dl column per indicator ----
+        values_df = lab_df.pivot(index='observation_id', columns='label', values='value')
+
+        obs_df = lab_df[obs_cols].drop_duplicates('observation_id').set_index('observation_id')
+
+        df = obs_df.join(values_df)
+
+        for flag, prefix in (('below_dl', BELOW_DL_PREFIX), ('uncertain', UNCERTAIN_PREFIX)):
+
+            flags_df = lab_df.pivot(index='observation_id', columns='label', values=flag)
+
+            flags_df = flags_df.astype('boolean').fillna(False).astype(bool)
+
+            flags_df.columns = [prefix + c for c in flags_df.columns]
+
+            df = df.join(flags_df)
+
+        df = df.reset_index()
+
+        keys_df = pd.DataFrame(self.pg_ai4sh_C._Retrieve_sample_keys_for_scope(scope_D, self.pg_session_C),
+                               columns=KEY_COLUMNS)
+
+        df = df.merge(keys_df, on='sample_id', how='left')
+
+        df['dataset_tag'] = scope_D['dataset'][2]
+
+        indicator_cols = [f['label'] for f in indicators if f['label'] in df.columns]
+
+        flag_cols = [prefix + c for prefix in (BELOW_DL_PREFIX, UNCERTAIN_PREFIX) for c in indicator_cols]
+
+        df = df[OBSERVATION_KEY_COLUMNS + indicator_cols + flag_cols]
+
+        # ---- Depth filter (only when profile data exists) ----
+        before = len(df)
+
+        df = df[~(df['profile_min'].notna() & (df['profile_min'] < p.min_profile))]
+
+        df = df[~(df['profile_max'].notna() & (df['profile_max'] > p.max_profile))]
+
+        if self.verbose and before - len(df):
+            print('    Excluded by depth filter: %d' % (before - len(df)))
+
+        # ---- Data range filter: a value outside its range is set to missing ----
+        data_range = self._Parse_data_range()
+
+        for label, rng in data_range.items():
+
+            if label not in indicator_cols:
+
+                print('    ⚠️  data_range indicator not in results: %s' % label)
+
+                continue
+
+            values = pd.to_numeric(df[label], errors='coerce')
+
+            outside = pd.Series(False, index=df.index)
+
+            if 'min' in rng:
+                outside |= values < rng['min']
+
+            if 'max' in rng:
+                outside |= values > rng['max']
+
+            if outside.any():
+
+                df.loc[outside, label] = np.nan
+
+                if self.verbose:
+                    print('    Set to missing by data_range: %s %d' % (label, int(outside.sum())))
+
+        df = df[df[indicator_cols].notna().any(axis=1)]
+
+        if df.empty:
+
+            print('    ⚠️  No observations remain after all filters — nothing to save')
+
+            return
+
+        # ---- Save ----
+        os.makedirs(out_dir, exist_ok=True)
+
+        Save_parquet_with_units(df.reset_index(drop=True), data_fpn, units_D)
+
+        dataset, campaign, sampling_log = scope_D['dataset'], scope_D['campaign'], scope_D['sampling_log']
+
+        group_counts_D = {col: int(df[col].nunique()) for col in
+                          ('provision_serial_nr', 'observation_log_tag', 'sampling_log_tag', 'campaign_tag')}
+
+        params_D = {
+            'role': 'observation',
+            'dataset_name': dataset[1],
+            'dataset_tag': dataset[2],
+            'campaign_name': campaign[1] if campaign else '',
+            'campaign_tag': campaign[2] if campaign else '',
+            'sampling_log_name': sampling_log[1] if sampling_log else '',
+            'sampling_log_tag': sampling_log[2] if sampling_log else '',
+            'provision_name': provision[1] if provision else '',
+            'provision_tag': provision[2] if provision else '',
+            'sample_array': scope_D['sample_names'],
+            'min_profile': int(p.min_profile),
+            'max_profile': int(p.max_profile),
+            'indicator_array': indicator_cols,
+            'indicator_units': {k: v for k, v in units_D.items() if k in indicator_cols},
+            'below_dl_columns': [BELOW_DL_PREFIX + c for c in indicator_cols],
+            'uncertain_columns': [UNCERTAIN_PREFIX + c for c in indicator_cols],
+            'data_range': data_range,
+            'sample_filter': scope_D['sample_filter'],
+            'observation_log_array': self._Parse_array('observation_log_array'),
+            'group_counts': group_counts_D,
+            'output_name': output_name,
+            'n_observations': len(df),
+            'n_samples': int(df['sample_id'].nunique()),
+        }
+
+        Dump_json(params_fpn, params_D, verbose=self.verbose)
+
+        Register_parquet(data_fpn, self.process_S.process.process, 'observation: %d observations' % len(df))
+
+        n_censored = {c: int(df[BELOW_DL_PREFIX + c].sum()) for c in indicator_cols}
+
+        print('    Saved %d observations (%d samples) → %s' % (len(df), df['sample_id'].nunique(), data_fpn))
+
+        print('    Groups: %s' % ', '.join('%s %d' % kv for kv in group_counts_D.items()))
+
+        print('    Below detection limit: %s' % ', '.join('%s %d' % kv for kv in n_censored.items()))
+
+        n_uncertain = {c: int(df[UNCERTAIN_PREFIX + c].sum()) for c in indicator_cols}
+
+        if any(n_uncertain.values()):
+            print('    Uncertain (negative recording stored as absolute): %s' % ', '.join(
+                '%s %d' % kv for kv in n_uncertain.items() if kv[1]))
 
     # ------------------------------------------------------------------
     # Compile

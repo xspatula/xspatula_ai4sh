@@ -26,6 +26,41 @@ def pgsql_quote_col(identifier):
     return '"%s"' % str(identifier).replace('"', '""')
 
 
+# Detection limit solve function: "dl", optionally multiplied or divided by a number (e.g. "dl/2", "dl*0.5")
+DL_FUNCTION_RE = re.compile(r'^dl\s*(?:([*/])\s*(\d+(?:\.\d*)?|\.\d+))?$')
+
+
+def Apply_dl_function(dl, function):
+    '''Apply a detection_limit_solve function to the detection limit dl. An empty function defaults to dl/2.
+    Only "dl", "dl/<number>" and "dl*<number>" are accepted (parsed, never evaluated); else ValueError.'''
+
+    function = (function or 'dl/2').strip().lower()
+
+    match = DL_FUNCTION_RE.match(function)
+
+    if not match:
+
+        raise ValueError('Detection limit solve function not recognised: %s (use dl, dl/<number> or dl*<number>)' % function)
+
+    op, number = match.groups()
+
+    if op is None:
+
+        return dl
+
+    number = float(number)
+
+    if op == '/':
+
+        if number == 0:
+
+            raise ValueError('Detection limit solve function divides by zero: %s' % function)
+
+        return dl / number
+
+    return dl * number
+
+
 class PG_manage_AI4SH:
     '''
     DB support for setting up process
@@ -46,6 +81,12 @@ class PG_manage_AI4SH:
 
         # Cache of (indicator_id, analysis_method_id) -> {class_name: nominal_classification_id}, resolved lazily
         self._nominal_classification_cache = {}
+
+        # Cache of (observation provision_id, serial_nr_id, indicator_id) -> (detection_limit, function) or None
+        self._detection_limit_cache = {}
+
+        # Keys already warned about a missing detection limit (warn once per run)
+        self._detection_limit_warned = set()
 
     #===== Custom project specific postgres functions =====
     def _Custom_function_SKIPPA(self, query_D):
@@ -231,19 +272,33 @@ class PG_manage_AI4SH:
             
             else:
 
+                below_dl = False
+
                 # check if the values is a string, if so, strip it
                 if isinstance(at_columns_D[col], str):
 
                     at_columns_D[col] = at_columns_D[col].strip()
 
-                    # check if the values starts with '<', if so strip the '<', conver to float set half the value
-                    if at_columns_D[col][0] == '<':
+                    # '<DL' (any case): below the detection limit registered in
+                    # observation_utility.detection_limit, replaced by its solve function (e.g. dl/2)
+                    if at_columns_D[col].lower() == '<dl':
+
+                        below_dl = True
+
+                        at_columns_D[col] = self._Solve_detection_limit(query_D['observation_id'], indicator_D[col], col, pg_session_C)
+
+                    # '<number': below a stated limit, set to half the limit
+                    elif at_columns_D[col].startswith('<'):
+
+                        below_dl = True
 
                         at_columns_D[col] = float(at_columns_D[col].strip('<'))/2.0
 
                     try:
 
-                        at_columns_D[col] = float(at_columns_D[col])
+                        if at_columns_D[col] is not None:
+
+                            at_columns_D[col] = float(at_columns_D[col])
 
                     except ValueError:
 
@@ -259,6 +314,11 @@ class PG_manage_AI4SH:
                     continue
 
                 return_D[index_nr] = {'indicator_id':indicator_D[col], 'value': at_columns_D[col]}
+
+                # Only written when censored, so tables without the below_dl column still accept uncensored values
+                if below_dl:
+
+                    return_D[index_nr]['below_dl'] = True
                 
                 index_nr += 1
 
@@ -268,6 +328,85 @@ class PG_manage_AI4SH:
             msg = '⚠️ Not all expected measured indicators are found. Expected: %s, found: %s' %(len(recs), len(return_D))
         
         return return_D
+
+    def _Retrieve_detection_limit(self, observation_id, indicator_id, pg_session_C):
+        '''Return (provision_id, serial_nr_id, detection_limit, function) for the indicator of an observation,
+        or (provision_id, serial_nr_id, None, None) if no detection limit is registered.
+
+        The detection limit must match the provision of the observation, the indicator and the unit the provision
+        records the indicator in (provision_indicator.unit_id). A limit registered for the serial nr of the
+        observation (observation.observation_provision_serial_nr) wins over the generic limit (serial nr id 0).
+        '''
+
+        sql = 'SELECT OO.provision_id, COALESCE(OOPS.provision_serial_nr_id, 0) \
+            FROM observation.observation AS OO \
+            LEFT JOIN observation.observation_provision_serial_nr AS OOPS ON OOPS.observation_id = OO.id \
+            WHERE OO.id = %s ORDER BY 2 DESC LIMIT 1;'
+
+        rec = pg_session_C._Execute_search_single_sql(sql, (observation_id,))
+
+        if not rec:
+
+            return (None, None, None, None)
+
+        provision_id, serial_nr_id = rec
+
+        key = (provision_id, serial_nr_id, indicator_id)
+
+        if key not in self._detection_limit_cache:
+
+            sql = 'SELECT OUDL.detection_limit, OUDLS.function \
+                FROM observation_utility.detection_limit AS OUDL \
+                INNER JOIN observation_utility.provision_indicator AS OUPI \
+                    ON OUPI.provision_id = OUDL.provision_id AND OUPI.indicator_id = OUDL.indicator_id AND OUPI.unit_id = OUDL.unit_id \
+                LEFT JOIN observation_utility.detection_limit_solve AS OUDLS ON OUDLS.id = OUDL.detection_limit_solve_id \
+                WHERE OUDL.provision_id = %s AND OUDL.indicator_id = %s AND OUDL.provision_serial_nr_id IN (0, %s) \
+                ORDER BY OUDL.provision_serial_nr_id DESC LIMIT 1;'
+
+            self._detection_limit_cache[key] = pg_session_C._Execute_search_single_sql(sql, (provision_id, indicator_id, serial_nr_id))
+
+        dl_rec = self._detection_limit_cache[key]
+
+        if not dl_rec:
+
+            return (provision_id, serial_nr_id, None, None)
+
+        return (provision_id, serial_nr_id, dl_rec[0], dl_rec[1])
+
+    def _Solve_detection_limit(self, observation_id, indicator_id, indicator_name, pg_session_C):
+        '''Return the value replacing an observation recorded as below the detection limit (<DL), or None
+        (value skipped) if no detection limit is registered or its solve function can not be applied.
+        Warnings are printed once per provision/serial nr/indicator.'''
+
+        provision_id, serial_nr_id, dl, function = self._Retrieve_detection_limit(observation_id, indicator_id, pg_session_C)
+
+        warn_key = (provision_id, serial_nr_id, indicator_id)
+
+        if dl is None:
+
+            if warn_key not in self._detection_limit_warned:
+
+                self._detection_limit_warned.add(warn_key)
+
+                print('⚠️ <DL recorded for indicator %s but no detection limit is registered for provision id %s (serial nr id %s) '
+                      'with the unit of its provision_indicator - value skipped. Add it to detection_limit.xlsx and rerun.'
+                      % (indicator_name, provision_id, serial_nr_id))
+
+            return None
+
+        try:
+
+            return Apply_dl_function(float(dl), function)
+
+        except ValueError as e:
+
+            if warn_key not in self._detection_limit_warned:
+
+                self._detection_limit_warned.add(warn_key)
+
+                print('⚠️ %s (indicator %s) - value skipped' % (e, indicator_name))
+
+            return None
 
     def _Retrieve_classification_indicators_for_provision(self, provision_name, pg_session_C):
         '''Which quantity='class' (nominal classification) indicators are registered,
@@ -1115,6 +1254,42 @@ class PG_manage_AI4SH:
             WHERE OOM.indicator_id = ANY(%%s) AND OO.sample_id IN (%s)%s;' % (scope_sql, log_sql)
 
         return pg_session_C._Execute_search_all_sql(sql, [list(indicator_ids)] + params + log_params) or []
+
+    def _Retrieve_observations_for_scope(self, scope_D, indicator_ids, pg_session_C, observation_logs=None, provision_id=None):
+        '''Return one row per measurement, unaggregated, for numeric indicators of samples in scope:
+        (observation_id, sample_id, observation_log_name, observation_log_tag, serial_nr, subsample, replicate,
+        observed_at, indicator_id, value, below_dl, uncertain, unit_name).
+
+        Optionally restricted to observation logs (names or tags) and to one provision (instrument/service).
+        serial_nr is the provision serial nr of the observation (observation_provision_serial_nr), None if not
+        recorded (serial nr id 0). unit_name as in _Retrieve_measurements_for_scope.
+        '''
+        scope_sql, params = self._Scope_sql(scope_D)
+
+        log_sql, log_params = self._Observation_log_sql(observation_logs)
+
+        provision_sql, provision_params = '', []
+
+        if provision_id is not None:
+
+            provision_sql, provision_params = ' AND OOL.provision_id = %s', [int(provision_id)]
+
+        sql = 'SELECT OO.id, OO.sample_id, OOL.name, OOL.tag, \
+                CASE WHEN COALESCE(OOPS.provision_serial_nr_id, 0) = 0 THEN NULL ELSE OUPS.serial_nr END, \
+                OO.subsample, OO.replicate, OO.observed_at, OOM.indicator_id, OOM.value, OOM.below_dl, OOM.uncertain, OUU.name \
+            FROM observation.observation_measurement AS OOM \
+            INNER JOIN observation.observation AS OO ON OOM.observation_id = OO.id \
+            INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
+            LEFT JOIN observation.observation_provision_serial_nr AS OOPS ON OOPS.observation_id = OO.id \
+            LEFT JOIN observation_utility.provision_serial_nr AS OUPS ON OUPS.id = OOPS.provision_serial_nr_id \
+            LEFT JOIN observation_utility.provision_indicator AS OUPI \
+                ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
+            LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            WHERE OOM.indicator_id = ANY(%%s) AND OO.sample_id IN (%s)%s%s \
+            ORDER BY OO.id;' % (scope_sql, log_sql, provision_sql)
+
+        return pg_session_C._Execute_search_all_sql(
+            sql, [list(indicator_ids)] + params + log_params + provision_params) or []
 
     def _Retrieve_classifications_for_scope(self, scope_D, indicator_ids, pg_session_C):
         '''Return (sample_id, indicator_id, class_name, observation_log_id, observation_log_name,

@@ -1,0 +1,186 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "manage_table_data",
+        "process": "manage_detection_limit_solve",
+        "min_user_stratum": 4,
+        "title": "Manage detection limit solve functions",
+        "label": "Insert, update or delete optional functions to apply with an observation that is recorded to be below the detection limit."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "name",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "The name/code of the method for replacing an observation below the detection limit in the database.",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit_solve",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "alias",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "The alias/code of the method for replacing an observation below the detection limit in the database.",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit_solve",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "function",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Function for replacing observations below detection limit.",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit_solve",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "manage_table_data",
+        "process": "manage_detection_limit",
+        "min_user_stratum": 4,
+        "title": "Manage detection limit",
+        "label": "Insert, update or delete the value representing the detection limit for an already registered provision (e.g. service or observation instrument), and the function to apply for replacing such a recording"
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "provision_id__provision_name",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "The name/alias of the provision.",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "provision_serial_nr_id__provision_serial_nr_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "0",
+              "hint": "The serial number of the provision - only to be set if an individual provision have a deviating detection limit.",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "indicator_id__indicator_name",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "The indicator for which to set the detection limit (required as some provisions observe multiple indicators).",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "unit_id__unit_name",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "The unit applied (required as some provisions can present different units).",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "detection_limit",
+              "parameter_type": "float",
+              "required": true,
+              "default_value": 0,
+              "hint": "The detection limit of the provision for the indicator and unit defined, can be set for individual provisions if required.",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "detection_limit_solve_id__detection_limit_solve_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "half",
+              "hint": "The function for replacing values below the detection limit.",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "detection_limit",
+                "write": true
+              },
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -728,8 +728,10 @@ class Process_import_JSON(Get_schema_table):
 
             return return_bool
 
-        # Loop over all devie model specific tables and insert/update/delete
-        for schema_table in schema_table_query_D:
+        # Loop over all devie model specific tables and insert/update/delete.
+        # Special search tables (e.g. observation_measurement) go last: resolving their values can depend on
+        # sibling tables written here, e.g. a <DL value uses the observation's provision serial nr
+        for schema_table in sorted(schema_table_query_D, key=lambda st: st in SPECIAL_SEARCH_TABLES_D):
 
             # Add record_id to the query
             schema_table_query_D[schema_table][main_table_id] = record_id[0]
@@ -764,6 +766,10 @@ class Process_import_JSON(Get_schema_table):
                 self._Report_failure('.  ❌ ERROR: could not retrieve @-record for %s.%s' % (schema, table))
 
                 return None
+
+            if schema_table == 'observation.observation_measurement':
+
+                self._Apply_absolute(at_params_D)
             
             self._Insert_at_records(updated_query_D,at_params_D, schema, table, main_query_D['provision_id__provision_name'])
 
@@ -803,6 +809,28 @@ class Process_import_JSON(Get_schema_table):
         elif self.verbose > 1:
 
             print ('.     🟡 Record %s already registered in table %s, use overwrite to update' %(name, table))
+
+    def _Apply_absolute(self, at_params_D):
+        ''' Process parameter absolute (manage_observation): the @-indicators can not be negative, so a
+        negative value is a questionable recording - stored as its absolute value and flagged uncertain
+        (observation.observation_measurement.uncertain). Scalar values only; arrays (spectra) are left as they are.
+        '''
+
+        absolute = getattr(self.process_S.process.parameters, 'absolute', False)
+
+        if str(absolute).strip().lower() not in ('true', '1', 'yes'):
+
+            return
+
+        for item_D in at_params_D.values():
+
+            value = item_D.get('value')
+
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value < 0:
+
+                item_D['value'] = abs(value)
+
+                item_D['uncertain'] = True
 
     def _Insert_derived_classifications(self, main_query_D, updated_query_D, at_columns_D):
         ''' Compute and store any derived nominal classification (e.g. soil texture -

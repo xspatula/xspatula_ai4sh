@@ -222,10 +222,21 @@
               }
             },
             {
+              "parameter": "absolute",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True if the @-indicators can not be negative (e.g. enzyme activity, concentration): a negative value is stored as its absolute value and flagged uncertain in observation_measurement. Leave false for indicators that can be negative (e.g. temperature in Celsius)",
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
               "parameter": "n_repeat",
               "parameter_type": "integer",
               "required": false,
-              "default_value": 0,
+              "default_value": 1,
               "hint": "The number of repeats that value and standard deviation are based upon",
               "schema_table": {
                 "schema": "observation",

@@ -29,3 +29,12 @@ provision_indicator.json
 # require: provision
 # You can add provision indicators in provision_indicator.xls and rerun this insert.
 provision_serial_nr.json
+
+# Detection limit solve: functions for replacing observations recorded below the detection limit (<DL).
+# You can add functions in detection_limit_solve.xlsx and rerun this insert.
+detection_limit_solve.json
+
+# Detection limit per provision (optionally per serial nr), indicator and unit, with the solve function to apply.
+# require: provision, provision_serial_nr, indicator, unit, detection_limit_solve
+# You can add detection limits in detection_limit.xlsx and rerun this insert.
+detection_limit.json

@@ -1,0 +1,26 @@
+{
+  "process": [
+    {
+      "process": "select_observations",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "min_profile": 0,
+        "max_profile": 100,
+        "provision": "digit soil sear bob",
+        "indicator_array": [
+          "leu activity rate",
+          "gla activity rate",
+          "gls activity rate",
+          "pho activity rate",
+          "xyl activity rate"
+        ],
+        "observation_log_array": "",
+        "output_root_fp": "./project_digit_soil/data",
+        "output_name": "bob_enzymes"
+      }
+    }
+  ]
+}

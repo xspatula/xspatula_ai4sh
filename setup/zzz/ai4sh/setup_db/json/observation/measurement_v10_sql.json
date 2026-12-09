@@ -38,6 +38,8 @@
           "value DOUBLE PRECISION",
           "standard_deviation DOUBLE PRECISION",
           "n_repeat SMALLINT",
+          "below_dl BOOLEAN DEFAULT false",
+          "uncertain BOOLEAN DEFAULT false",
           "UNIQUE (observation_id,indicator_id)",
           "PRIMARY KEY (id)"
         ]

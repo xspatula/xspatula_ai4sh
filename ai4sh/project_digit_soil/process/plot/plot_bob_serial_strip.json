@@ -1,0 +1,25 @@
+{
+  "process": [
+    {
+      "process": "plot_group_scatter",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh",
+        "dataframe": "raw",
+        "plot_type": "strip",
+        "group_by": "serial_nr",
+        "indicator_array": [
+          "leu activity rate",
+          "gla activity rate",
+          "gls activity rate",
+          "pho activity rate",
+          "xyl activity rate"
+        ],
+        "observation_log_array": "",
+        "mark_below_dl": true,
+        "log_scale": false,
+        "show": true,
+        "save": true
+      }
+    }
+  ]
+}

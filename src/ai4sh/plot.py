@@ -6,6 +6,7 @@ Created on 22 April 2026
 
 # Standard library imports
 import os
+import re
 import json
 from fnmatch import fnmatchcase
 from math import ceil
@@ -54,6 +55,24 @@ CORRELATION_MAX_ANNOTATED = 20
 # None = the wavelength/wavenumber of the band (derivative columns d<n> carry the midpoint wavelength).
 SPECTRAL_KIND_AXIS = {'band': None, 'd': None, 'pc': 'Principal component', 'wc': 'Ward cluster',
                       'wt': 'Wavelet coefficient'}
+
+
+# plot_group_scatter: group_by parameter → column of a select_observations Parquet
+GROUP_BY_COLUMNS = {'serial_nr': 'provision_serial_nr', 'observation_log': 'observation_log_tag',
+                    'sampling_log': 'sampling_log_tag', 'campaign': 'campaign_tag', 'dataset': 'dataset_tag'}
+
+GROUP_BY_LABELS = {'serial_nr': 'serial nr', 'observation_log': 'observation log', 'sampling_log': 'sampling log',
+                   'campaign': 'campaign', 'dataset': 'dataset'}
+
+# Categorical hues in fixed order (blue, orange, aqua, yellow, magenta, green, violet, red); a group keeps its slot
+# (by sorted group value over the whole file) whatever is filtered. Past 8 groups the hues repeat, but colour and
+# marker together stay unique, and the marker is a second cue on its own (colour is never the only identity)
+GROUP_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948']
+
+GROUP_MARKERS = ['o', 's', '^', 'D', 'v', 'P', 'X', '<', '>', 'p', 'h', '*']
+
+# Prefix of the below detection limit flag column per indicator (see select.BELOW_DL_PREFIX)
+BELOW_DL_PREFIX = 'below_dl__'
 
 
 def _Spectral_kind(col):
@@ -153,6 +172,10 @@ class Process_plot(Get_schema_table):
         elif self.process_S.process.process == 'plot_correlation_spectrum':
 
             self._Plot_correlation_spectrum()
+
+        elif self.process_S.process.process == 'plot_group_scatter':
+
+            self._Plot_group_scatter()
 
     # ------------------------------------------------------------------
     # Helpers
@@ -1404,6 +1427,263 @@ class Process_plot(Get_schema_table):
                 print('    Plot saved: %s' % fpn)
 
         if show:
+            plt.show()
+        else:
+            plt.close(fig)
+
+    # ------------------------------------------------------------------
+    # Group scatter (instrument / log / campaign comparison)
+    # ------------------------------------------------------------------
+
+    def _Group_styles(self, groups):
+        '''Return {group: (color, marker)} for the sorted group values: colour slot i % 8, marker i % 12, so
+        every group up to 24 gets its own combination.'''
+
+        return {g: (GROUP_COLORS[i % len(GROUP_COLORS)], GROUP_MARKERS[i % len(GROUP_MARKERS)])
+                for i, g in enumerate(groups)}
+
+    def _Scatter_group(self, ax, x, y, censored, color, marker, mark_below_dl, label=None):
+        '''Draw one group: filled markers, hollow (same colour) where a value replaces a below-detection-limit
+        recording and mark_below_dl is set. A thin surface ring separates overlapping markers.'''
+
+        if mark_below_dl and censored.any():
+
+            ax.scatter(x[~censored], y[~censored], s=40, color=color, marker=marker, edgecolors='white',
+                       linewidths=0.6, alpha=0.85, label=label, zorder=3)
+
+            ax.scatter(x[censored], y[censored], s=40, facecolors='none', edgecolors=color, marker=marker,
+                       linewidths=1.2, alpha=0.85, zorder=3)
+        else:
+
+            ax.scatter(x, y, s=40, color=color, marker=marker, edgecolors='white', linewidths=0.6, alpha=0.85,
+                       label=label, zorder=3)
+
+    def _Plot_group_scatter(self):
+        '''Scatter plot of observations coloured/marked by a group column of a select_observations Parquet, to
+        compare instruments (group_by serial_nr, default), observation logs, sampling logs, campaigns or datasets.
+
+        plot_type indicator_scatter (default): every pair of indicator_array, x = first, y = second indicator; a
+        group with a bias shows as a shifted cloud. plot_type strip: one panel per indicator, the values per group
+        (jittered) with the group median as a bar. observation_log_array restricts the observations, e.g. to one
+        site, so that a site effect is not read as an instrument bias. mark_below_dl draws values that replace a
+        below-detection-limit recording as hollow markers; log_scale uses log axes (values <= 0 are left out).
+        '''
+        p = self.process_S.process.parameters
+
+        project_root_fp = str(getattr(p, 'project_root_fp', '') or '').strip()
+
+        if not os.path.isabs(project_root_fp):
+            project_root_fp = Get_project_path(self.project_root_FP, project_root_fp)
+
+        if not os.path.exists(project_root_fp):
+            print('    ERROR: project_root_fp not found: %s' % project_root_fp)
+            return
+
+        parquet_fpn = _resolve_dataframe(project_root_fp, getattr(p, 'dataframe', 'raw') or 'raw')
+
+        if parquet_fpn is None:
+            return
+
+        df, units_D = Read_parquet_with_units(parquet_fpn)
+
+        stem = os.path.splitext(os.path.basename(parquet_fpn))[0]
+
+        group_by = str(getattr(p, 'group_by', 'serial_nr') or 'serial_nr').strip().lower()
+
+        if group_by not in GROUP_BY_COLUMNS:
+            print('    ERROR: group_by <%s> - use %s' % (group_by, ', '.join(GROUP_BY_COLUMNS)))
+            return
+
+        group_col = GROUP_BY_COLUMNS[group_by]
+
+        if group_col not in df.columns:
+            print('    ERROR: column %s not in %s - plot_group_scatter needs a select_observations Parquet'
+                  % (group_col, os.path.basename(parquet_fpn)))
+            return
+
+        plot_type = str(getattr(p, 'plot_type', 'indicator_scatter') or 'indicator_scatter').strip().lower()
+
+        if plot_type not in ('indicator_scatter', 'strip'):
+            print('    ERROR: plot_type <%s> - use indicator_scatter or strip' % plot_type)
+            return
+
+        indicators = self._Parse_chemometrics_array(getattr(p, 'indicator_array', ''))
+
+        if not indicators:
+            indicators = [c for c in df.columns if BELOW_DL_PREFIX + c in df.columns]
+
+        missing = [i for i in indicators if i not in df.columns]
+
+        if missing:
+            print('    ERROR: indicators not in %s: %s' % (os.path.basename(parquet_fpn), missing))
+            return
+
+        if plot_type == 'indicator_scatter' and len(indicators) < 2:
+            print('    ERROR: indicator_scatter needs at least 2 indicators, got %s' % indicators)
+            return
+
+        # Styles from all groups in the file, so a filter never changes a group's colour/marker
+        df[group_col] = df[group_col].fillna('none').astype(str)
+
+        styles = self._Group_styles(sorted(df[group_col].unique()))
+
+        logs = self._Parse_chemometrics_array(getattr(p, 'observation_log_array', ''))
+
+        if logs:
+
+            df = df[df['observation_log_name'].isin(logs) | df['observation_log_tag'].isin(logs)]
+
+            if df.empty:
+                print('    ERROR: no observations in observation_log_array %s' % logs)
+                return
+
+        mark_below_dl = bool(getattr(p, 'mark_below_dl', True))
+
+        log_scale = bool(getattr(p, 'log_scale', False))
+
+        symbols = self._Load_feature_symbols()
+
+        def axis_label(ind):
+            _, label, unit = self._Get_symbol(symbols, ind, units_D)
+            unit = units_D.get(ind, '') if unit in ('', 'native') else unit
+            return '%s [%s]' % (label, unit) if unit else label
+
+        def censored_of(ind, frame):
+            col = BELOW_DL_PREFIX + ind
+            return frame[col].fillna(False).astype(bool).values if col in frame.columns else np.zeros(len(frame), bool)
+
+        groups = [g for g in styles if g in set(df[group_col])]
+
+        counts = df[group_col].value_counts()
+
+        if plot_type == 'indicator_scatter':
+
+            pairs = [(a, b) for i, a in enumerate(indicators) for b in indicators[i + 1:]]
+
+            n_cols = min(3, len(pairs))
+
+            n_rows = ceil(len(pairs) / n_cols)
+
+            fig, axes = plt.subplots(n_rows, n_cols, figsize=(4.6 * n_cols, 4.2 * n_rows), squeeze=False)
+
+            for ax, (xi, yi) in zip(axes.flat, pairs):
+
+                frame = df[df[xi].notna() & df[yi].notna()]
+
+                if log_scale:
+                    frame = frame[(frame[xi] > 0) & (frame[yi] > 0)]
+
+                cens = censored_of(xi, frame) | censored_of(yi, frame)
+
+                for g in groups:
+
+                    mask = (frame[group_col] == g).values
+
+                    if mask.any():
+                        color, marker = styles[g]
+                        self._Scatter_group(ax, frame[xi].values[mask], frame[yi].values[mask], cens[mask],
+                                            color, marker, mark_below_dl)
+
+                ax.set_xlabel(axis_label(xi), fontsize=9)
+                ax.set_ylabel(axis_label(yi), fontsize=9)
+
+                if log_scale:
+                    ax.set_xscale('log')
+                    ax.set_yscale('log')
+
+                ax.grid(True, color='#e6e6e6', linewidth=0.6, zorder=0)
+                ax.tick_params(labelsize=8)
+                ax.set_title('n=%d' % len(frame), fontsize=8, loc='right', color='#555555')
+
+            for ax in list(axes.flat)[len(pairs):]:
+                ax.set_visible(False)
+
+        else:
+
+            n_cols = min(3, len(indicators))
+
+            n_rows = ceil(len(indicators) / n_cols)
+
+            fig, axes = plt.subplots(n_rows, n_cols, figsize=(max(4.6, 0.55 * len(groups) + 2) * n_cols,
+                                                               4.2 * n_rows), squeeze=False)
+
+            rng = np.random.default_rng(0)
+
+            for ax, ind in zip(axes.flat, indicators):
+
+                frame = df[df[ind].notna()]
+
+                if log_scale:
+                    frame = frame[frame[ind] > 0]
+
+                cens = censored_of(ind, frame)
+
+                for pos, g in enumerate(groups):
+
+                    mask = (frame[group_col] == g).values
+
+                    if not mask.any():
+                        continue
+
+                    color, marker = styles[g]
+
+                    y = frame[ind].values[mask]
+
+                    x = pos + rng.uniform(-0.25, 0.25, size=len(y))
+
+                    self._Scatter_group(ax, x, y, cens[mask], color, marker, mark_below_dl)
+
+                    ax.hlines(np.median(y), pos - 0.35, pos + 0.35, color='#222222', linewidth=2, zorder=4)
+
+                ax.set_xticks(range(len(groups)))
+                ax.set_xticklabels(groups, rotation=45, ha='right', fontsize=8)
+                ax.set_xlim(-0.6, len(groups) - 0.4)
+                ax.set_ylabel(axis_label(ind), fontsize=9)
+
+                if log_scale:
+                    ax.set_yscale('log')
+
+                ax.grid(True, axis='y', color='#e6e6e6', linewidth=0.6, zorder=0)
+                ax.tick_params(axis='y', labelsize=8)
+                ax.set_title('n=%d' % len(frame), fontsize=8, loc='right', color='#555555')
+
+            for ax in list(axes.flat)[len(indicators):]:
+                ax.set_visible(False)
+
+        # One legend for the figure: group (n observations), plus the hollow-marker key
+        handles = [plt.Line2D([], [], linestyle='none', marker=styles[g][1], markersize=7, color=styles[g][0],
+                              markeredgecolor='white', label='%s (%d)' % (g, counts.get(g, 0))) for g in groups]
+
+        if mark_below_dl and any(df[c].any() for c in df.columns if c.startswith(BELOW_DL_PREFIX)):
+            handles.append(plt.Line2D([], [], linestyle='none', marker='o', markersize=7, markerfacecolor='none',
+                                      markeredgecolor='#555555', label='below detection limit'))
+
+        fig.legend(handles=handles, title=GROUP_BY_LABELS[group_by], loc='center left', bbox_to_anchor=(1.0, 0.5),
+                   fontsize=8, title_fontsize=9, frameon=False)
+
+        scope_txt = ', '.join(logs) if logs else 'all observation logs'
+
+        fig.suptitle('%s by %s — %s' % ('Indicators' if plot_type == 'indicator_scatter' else 'Values',
+                                        GROUP_BY_LABELS[group_by], scope_txt), fontsize=11)
+
+        fig.text(0.01, 0.005, '%d observations  %s' % (len(df), stem), fontsize=7, color='#555555')
+
+        plt.tight_layout(rect=(0, 0.02, 1, 0.96))
+
+        if getattr(p, 'save', False):
+
+            plot_dir = self._Build_plot_output_path(project_root_fp)
+
+            log_part = ('__' + re.sub(r'[^a-z0-9.-]+', '-', '+'.join(logs).lower()).strip('-')[:60]) if logs else ''
+
+            fpn = os.path.join(plot_dir, 'group_%s_%s_%s%s.png' % (plot_type, group_by, stem, log_part))
+
+            fig.savefig(fpn, dpi=150, bbox_inches='tight')
+
+            if self.verbose >= 1:
+                print('    Plot saved: %s' % fpn)
+
+        if getattr(p, 'show', True):
             plt.show()
         else:
             plt.close(fig)

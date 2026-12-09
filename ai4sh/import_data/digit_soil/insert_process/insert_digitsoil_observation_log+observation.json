@@ -14,7 +14,7 @@
       "overwrite": true,
       "parameters": {
         "process": "manage_observation",
-        "tabular_data_path": "import_data/digit_soil/excel/AI4SH_SEAR_tg.xlsx",
+        "tabular_data_path": "import_data/digit_soil/excel/AI4SH_SEAR_tg_bob-id.xlsx",
         "dst_path": "import_data/digit_soil/insert_process/staging"
       }
     }
