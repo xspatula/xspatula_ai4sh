@@ -64,11 +64,22 @@
               }
             },
             {
+              "parameter": "preparation_id__preparation_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "Sample preparation of the observation log (name or alias); only used to compose the observation log tag for the auto lookup, none = no preparation part",
+              "permission": {
+                "update": false,
+                "delete": false
+              }
+            },
+            {
               "parameter": "observation_log_id__observation_log_name",
               "parameter_type": "text",
               "required": false,
               "default_value": "auto",
-              "hint": "Let the observation_log_name be set automatically",
+              "hint": "auto = find the observation log by sampling log tag @ provision tag [. preparation alias], or give the observation log name or tag",
               "schema_table": {
                 "schema": "observation",
                 "table": "observation",
@@ -79,7 +90,7 @@
                 "delete": false
               },
               "auto_name": {
-                "concat": "'%s@beerkan' %(sampling_log_id__sampling_log_tag)"
+                "concat": "'%s@%s.%s' %(sampling_log_id__sampling_log_tag, provision_id__provision_tag, preparation_id__preparation_alias?)"
               }
             },
             {
