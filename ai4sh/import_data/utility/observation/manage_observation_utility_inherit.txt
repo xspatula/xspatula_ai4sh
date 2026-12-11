@@ -5,3 +5,10 @@
 manage_provision.json
 manage_provision_indicator.json
 manage_provision_serial_nr.json
+
+# Detection limit solve: functions for replacing observations recorded below the detection limit (<DL).
+manage_detection_limit_solve.json
+
+# Detection limit per provision (optionally per serial nr), indicator and unit, with the solve function to apply.
+# require: provision, provision_serial_nr, indicator, unit, detection_limit_solve
+manage_detection_limit.json
