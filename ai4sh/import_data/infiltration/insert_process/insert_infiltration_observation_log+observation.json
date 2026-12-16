@@ -14,7 +14,7 @@
       "overwrite": true,
       "parameters": {
         "process": "manage_observation",
-        "tabular_data_path": "import_data/infiltration/excel/AI4SH_infiltration_tg_cleaned.xlsx",
+        "tabular_data_path": "import_data/infiltration/excel/AI4SH_Infiltration_tg_cleaned.xlsx",
         "dst_path": "import_data/infiltration/insert_process/staging"
       }
     }

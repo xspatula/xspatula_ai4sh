@@ -1,0 +1,22 @@
+{
+  "process": [
+    {
+      "process": "insert_tabular_data",
+      "overwrite": true,
+      "parameters": {
+        "process": "manage_observation_log",
+        "tabular_data_path": "import_data/infiltration/excel/beerkan_observation_log.xlsx",
+        "dst_path": "import_data/infiltration/insert_process/staging"
+      }
+    },
+    {
+      "process": "insert_tabular_data",
+      "overwrite": true,
+      "parameters": {
+        "process": "manage_beerkan_observation",
+        "tabular_data_path": "import_data/infiltration/excel/se_beerkan_infiltration_tg.xlsx",
+        "dst_path": "import_data/infiltration/insert_process/staging"
+      }
+    }
+  ]
+}

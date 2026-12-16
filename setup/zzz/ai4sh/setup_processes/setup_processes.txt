@@ -110,6 +110,9 @@ observation/dataset_v10_sql.json
 observation/observation_log_v10_sql.json
 
 observation/observation_v10_sql.json
+
+observation/beerkan_infiltration_v10_sql.json
+
 observation/edna_asv_v10_sql.json
 
 observation/data_source_v10_sql.json

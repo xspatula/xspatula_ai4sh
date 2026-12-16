@@ -16,14 +16,14 @@
           "element": "parameters",
           "parameter": [
             {
-              "parameter": "sampling_log_id__sampling_log_name",
+              "parameter": "observation_log_id__observation_log_name",
               "parameter_type": "text",
               "required": true,
               "default_value": "",
-              "hint": "The name of the sampling log to which this observation belongs",
+              "hint": "The name of the observationlog to which this observation belongs",
               "schema_table": {
                 "schema": "observation",
-                "table": "sampling_log",
+                "table": "infiltration_beerkan",
                 "write": true
               },
               "permission": {
@@ -39,153 +39,11 @@
               "hint": "The name of the sample",
               "schema_table": {
                 "schema": "observation",
-                "table": "observation",
+                "table": "infiltration_beerkan",
                 "write": true
               },
               "permission": {
                 "update": false,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "provision_id__provision_name",
-              "parameter_type": "text",
-              "required": false,
-              "default_value": "beerkan estimation of soil hydraulic properties",
-              "hint": "Default name that should not be changed",
-              "schema_table": {
-                "schema": "observation",
-                "table": "observation",
-                "write": true
-              },
-              "permission": {
-                "update": false,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "preparation_id__preparation_name",
-              "parameter_type": "text",
-              "required": false,
-              "default_value": "none",
-              "hint": "Sample preparation of the observation log (name or alias); only used to compose the observation log tag for the auto lookup, none = no preparation part",
-              "permission": {
-                "update": false,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "observation_log_id__observation_log_name",
-              "parameter_type": "text",
-              "required": false,
-              "default_value": "auto",
-              "hint": "auto = find the observation log by sampling log tag @ provision tag [. preparation alias], or give the observation log name or tag",
-              "schema_table": {
-                "schema": "observation",
-                "table": "observation",
-                "write": true
-              },
-              "permission": {
-                "update": false,
-                "delete": false
-              },
-              "auto_name": {
-                "concat": "'%s@%s.%s' %(sampling_log_id__sampling_log_tag, provision_id__provision_tag, preparation_id__preparation_alias?)"
-              }
-            },
-            {
-              "parameter": "ring_diameter",
-              "parameter_type": "float",
-              "required": true,
-              "default_value": 8,
-              "hint": "The inner ring diameter of the ring (can) used for the infiltration test.",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan",
-                "write": true
-              },
-              "permission": {
-                "update": true,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "ring_diameter_unit_id__ring_diameter_unit_name",
-              "parameter_type": "text",
-              "required": false,
-              "default_value": "cm",
-              "hint": "The unit in whihc the inner ring diameter is given.",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan",
-                "write": true
-              },
-              "permission": {
-                "update": true,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "unit_water_volume",
-              "parameter_type": "float",
-              "required": true,
-              "default_value": 50,
-              "hint": "The unit water volume poured into the ring.",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan",
-                "write": true
-              },
-              "permission": {
-                "update": true,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "unit_water_volume_unit_id__unit_water_volume_unit_name",
-              "parameter_type": "text",
-              "required": false,
-              "default_value": "ml",
-              "hint": "The unit water volume unit.",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan",
-                "write": true
-              },
-              "permission": {
-                "update": true,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "initial_soil_moisture_volume_percent",
-              "parameter_type": "smallint",
-              "required": false,
-              "default_value": 0,
-              "hint": "The initial volumetric soil moisture content.",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan",
-                "write": true
-              },
-              "permission": {
-                "update": true,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "final_soil_moisture_volume_percent",
-              "parameter_type": "smallint",
-              "required": false,
-              "default_value": 0,
-              "hint": "The final volumetric soil moisture content.",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan",
-                "write": true
-              },
-              "permission": {
-                "update": true,
                 "delete": false
               }
             },
@@ -197,7 +55,7 @@
               "hint": "Subsample name (only accpets values in a, b, c, ... h), applicable if the same sample is divided and observed more than once in the same log",
               "schema_table": {
                 "schema": "observation",
-                "table": "observation",
+                "table": "infiltration_beerkan",
                 "write": true
               },
               "permission": {
@@ -240,34 +98,182 @@
               ]
             },
             {
-              "parameter": "abstract",
-              "parameter_type": "text",
-              "required": false,
-              "default_value": "",
-              "hint": "Any notation related to the observation",
-              "schema_table": {
-                "schema": "observation",
-                "table": "observation",
-                "write": true
-              },
-              "permission": {
-                "update": true,
-                "delete": true
-              }
-            },
-            {
-              "parameter": "observed_at",
-              "parameter_type": "timestamp",
+              "parameter": "replicate",
+              "parameter_type": "integer",
               "required": false,
               "default_value": 0,
-              "hint": "The date of the observation, leave blank to set today as date",
+              "hint": "Replicate name (only accpets values in 0-9, applicable if the same sample/subsamble observation is replicated more than once in the same log",
               "schema_table": {
                 "schema": "observation",
-                "table": "observation",
+                "table": "infiltration_beerkan",
                 "write": true
               },
               "permission": {
                 "update": false,
+                "delete": false
+              },
+              "minmax": {
+                "min": 0,
+                "max": 9
+              }
+            },
+            {
+              "parameter": "initial_soil_moisture_volume_fraction",
+              "parameter_type": "float",
+              "required": true,
+              "default_value": 0,
+              "hint": "The initial soil moisture volumetric fraction.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "final_soil_moisture_volume_fraction",
+              "parameter_type": "float",
+              "required": true,
+              "default_value": 0,
+              "hint": "The final soil moisture volumetric fraction.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "bulk_density_unit_id__unit_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "g*cm^-3",
+              "hint": "The unit of bulk density.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "initial_bulk_density",
+              "parameter_type": "float",
+              "required": true,
+              "default_value": 0,
+              "hint": "The initial bulk density.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "final_bulk_density",
+              "parameter_type": "float",
+              "required": true,
+              "default_value": 0,
+              "hint": "The final bulk density.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "ring_diameter_unit_id__unit_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "cm",
+              "hint": "The unit in which the inner ring diameter is given.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "ring_diameter",
+              "parameter_type": "float",
+              "required": true,
+              "default_value": 0,
+              "hint": "The inner ring diameter of the ring (can) used for the infiltration test.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "water_volume_unit_id__unit_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "ml",
+              "hint": "The water volume unit.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "water_volume",
+              "parameter_type": "float",
+              "required": true,
+              "default_value": 0,
+              "hint": "The unit water volume poured into the ring.",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "water_unit_infiltration_time_seconds_array",
+              "parameter_type": "integer_array",
+              "required": true,
+              "default_value": "",
+              "hint": "Array of water unit infiltration times in seconds",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": true
+              },
+              "permission": {
+                "update": true,
                 "delete": false
               }
             },
@@ -279,58 +285,7 @@
               "hint": "The timestamp of the observation, leave blank to set now (1/10 of second precision)",
               "schema_table": {
                 "schema": "observation",
-                "table": "observation",
-                "write": true
-              },
-              "permission": {
-                "update": true,
-                "delete": false
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "process": "add_process",
-      "overwrite": false,
-      "parameters": {
-        "root_process": "manage_table_data",
-        "process": "manage_beerkan_infiltration_interval",
-        "min_user_stratum": 2,
-        "title": "Manage beerkan infiltration interval observation",
-        "label": "Insert, update or delete beerkan infiltration interval data."
-      },
-      "nodes": [
-        {
-          "parent": "process",
-          "element": "parameters",
-          "parameter": [
-            {
-              "parameter": "infiltration_beerkan_id",
-              "parameter_type": "integer",
-              "required": true,
-              "default_value": "",
-              "hint": "The id of the infiltration_beerkan",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan_time",
-                "write": true
-              },
-              "permission": {
-                "update": false,
-                "delete": false
-              }
-            },
-            {
-              "parameter": "interval_nr",
-              "parameter_type": "integer",
-              "required": true,
-              "default_value": 0,
-              "hint": "The sequence number of the interval",
-              "schema_table": {
-                "schema": "observation",
-                "table": "infiltration_beerkan_time",
+                "table": "infiltration_beerkan",
                 "write": true
               },
               "permission": {
@@ -339,19 +294,19 @@
               }
             },
             {
-              "parameter": "duration",
-              "parameter_type": "float",
+              "parameter": "abstract",
+              "parameter_type": "text",
               "required": false,
-              "default_value": 0,
-              "hint": "Duration time of interval",
+              "default_value": "",
+              "hint": "Any notation related to the observation",
               "schema_table": {
                 "schema": "observation",
-                "table": "infiltration_beerkan_time",
+                "table": "infiltration_beerkan",
                 "write": true
               },
               "permission": {
                 "update": true,
-                "delete": false
+                "delete": true
               }
             }
           ]

@@ -57,6 +57,8 @@ CLASSIFICATION_CHILDREN_D = { 'manage_family': {'table': 'family', 'parent_id_na
 
 SPECIAL_SEARCH_TABLES_D = {'observation.campaign': '_Retrieve_dataset_alias',
                            'observation.observation': '_Retrieve_sample_id_from_observation_log',
+                           # Beerkan raw infiltration: same per sampling log sample lookup as an observation
+                           'observation.infiltration_beerkan': '_Retrieve_sample_id_from_observation_log',
                            'observation.observation_measurement': '_Retrieve_quantity_indicator_id_from_provision'}
 
 class Process_import_JSON(Get_schema_table):

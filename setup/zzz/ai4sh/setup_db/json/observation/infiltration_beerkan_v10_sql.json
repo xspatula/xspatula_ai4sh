@@ -2,44 +2,30 @@
   "process": [
     {
       "process_id": "create_table",
-      "overwrite": false,
+      "overwrite": true,
       "delete": false,
       "parameters": {
         "schema": "observation",
         "table": "infiltration_beerkan",
         "command": [
-          "id SERIAL",
-          "observation_id INTEGER",
-          "initial_soil_moisture_volume_percent INTEGER",
-          "final_soil_moisture_volume_percent INTEGER",
-          "soil_moisture_method_id INTEGER REFERENCES observation_utility.analysis_method (id)",
-          "single_ring_diameter FLOAT",
-          "single_ring_diameter_unit_id INTEGER REFERENCES observation_utility.unit (id)",
-          "unit_water_volume FLOAT",
-          "unit_water_volume_unit_id INTEGER REFERENCES observation_utility.unit (id)",
+          "id BIGSERIAL",
+          "observation_log_id INTEGER REFERENCES observation.observation_log",
+          "sample_id INTEGER REFERENCES observation.sample (id)",
+          "subsample TEXT",
+          "replicate INTEGER",
+          "initial_soil_moisture_volume_fraction FLOAT",
+          "final_soil_moisture_volume_fraction FLOAT",
+          "bulk_density_unit_id INTEGER REFERENCES observation_utility.unit (id)",
+          "initial_bulk_density FLOAT",
+          "final_bulk_density FLOAT",
+          "ring_diameter_unit_id INTEGER REFERENCES observation_utility.unit (id)",
+          "ring_diameter FLOAT",
+          "water_volume_unit_id INTEGER REFERENCES observation_utility.unit (id)",
+          "water_volume FLOAT",
+          "water_unit_infiltration_time_seconds_array INTEGER[]",
           "observed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP(1)",
-          "PRIMARY KEY (id)"
-        ]
-      },
-      "audit": {
-        "INSERT": false,
-        "UPDATE": true,
-        "DELETE": true
-      }
-    },
-    {
-      "process_id": "create_table",
-      "overwrite": false,
-      "delete": false,
-      "parameters": {
-        "schema": "observation",
-        "table": "infiltration_beerkan_time",
-        "command": [
-          "id SERIAL",
-          "beerkan_infiltration_id INTEGER REFERENCES observation.infiltration_beerkan (id)",
-          "unit_water_volume_sequence_nr SMALLINT",
-          "duration FLOAT",
-          "duration_unit_id INTEGER REFERENCES observation_utility.unit (id)",
+          "abstract TEXT",
+          "UNIQUE (observation_log_id, sample_id, subsample, replicate)",
           "PRIMARY KEY (id)"
         ]
       },
