@@ -1259,6 +1259,42 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql, [list(indicator_ids)] + params + log_params) or []
 
+    def _Retrieve_sample_measurements(self, sampling_log_id, samples, pg_session_C, indicators=None, provisions=None):
+        '''Return all observation measurements of the samples (names or tags) in one sampling log, optionally only
+        for the indicators (name or alias) and/or provisions (name, alias or tag) given; empty lists = all.
+
+        One row per measurement: (sampling_log name, observation_log name, sample id, sample name, subsample,
+        replicate, indicator name, provision name, unit name, value, below_dl, uncertain, observed_at). The unit is
+        the one the provision records the indicator in (provision_indicator), as used by the import.
+        '''
+        sql = 'SELECT OSL.name, OOL.name, OS.id, OS.name, OO.subsample, OO.replicate, OUI.name, OUP.name, OUU.name, \
+                OOM.value, OOM.below_dl, OOM.uncertain, OO.observed_at \
+            FROM observation.sample AS OS \
+            INNER JOIN observation.sampling_log AS OSL ON OSL.id = OS.sampling_log_id \
+            INNER JOIN observation.observation AS OO ON OO.sample_id = OS.id \
+            INNER JOIN observation.observation_log AS OOL ON OOL.id = OO.observation_log_id \
+            INNER JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
+            INNER JOIN observation.observation_measurement AS OOM ON OOM.observation_id = OO.id \
+            INNER JOIN observation_utility.indicator AS OUI ON OUI.id = OOM.indicator_id \
+            LEFT JOIN observation_utility.provision_indicator AS OUPI \
+                ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
+            LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            WHERE OS.sampling_log_id = %s AND (OS.name = ANY(%s) OR OS.tag = ANY(%s))'
+
+        params = [int(sampling_log_id), list(samples), list(samples)]
+
+        if indicators:
+            sql += ' AND (OUI.name = ANY(%s) OR OUI.alias = ANY(%s))'
+            params += [list(indicators), list(indicators)]
+
+        if provisions:
+            sql += ' AND (OUP.name = ANY(%s) OR OUP.alias = ANY(%s) OR OUP.tag = ANY(%s))'
+            params += [list(provisions)] * 3
+
+        sql += ' ORDER BY OS.name, OUP.name, OUI.name, OO.subsample, OO.replicate;'
+
+        return pg_session_C._Execute_search_all_sql(sql, params) or []
+
     def _Retrieve_observations_for_scope(self, scope_D, indicator_ids, pg_session_C, observation_logs=None, provision_id=None):
         '''Return one row per measurement, unaggregated, for numeric indicators of samples in scope:
         (observation_id, sample_id, observation_log_name, observation_log_tag, serial_nr, subsample, replicate,

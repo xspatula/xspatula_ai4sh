@@ -13,6 +13,8 @@ from src.ai4sh.plot import Process_plot
 
 from src.ai4sh.select import Process_select
 
+from src.ai4sh.search import Process_search
+
 from src.ai4sh.machine_learning_preprocess import Process_ml_preprocess
 from src.ai4sh.machine_learning_model import Process_regression_model
 from src.ai4sh.machine_learning_predict import Process_predict
@@ -138,6 +140,12 @@ def Run_process(structured_process_D, scheme_params_D):
                 select_C = Process_select(process_S, pg_session_C, scheme_params_D['project_root_FP'])
 
                 select_C._Sub_process(key)
+
+            elif root_process == 'search_data':
+
+                search_C = Process_search(process_S, pg_session_C, scheme_params_D['project_root_FP'])
+
+                search_C._Sub_process(key)
 
             elif root_process == 'plot':
                 # Iinitate the plot class

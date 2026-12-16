@@ -1,0 +1,104 @@
+{
+  "process": [
+    {
+      "process": "add_root_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "search_data",
+        "title": "Search data",
+        "label": "Root for processes that search (read) the database and print the result, optionally saved as csv; nothing is written to the database and no parquet selection is made"
+      }
+    },
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "search_data",
+        "process": "search_sample_observations",
+        "min_user_stratum": 1,
+        "title": "Search sample observations",
+        "label": "List all observation measurements of one or more samples in a sampling log (observation log, indicator, provision, unit, value, below_dl/uncertain), optionally for a list of indicators and/or provisions; printed and saved as csv."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "sampling_log",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Name or tag of the sampling log the samples belong to, e.g. ai4sh-gr-zazari 2025",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sampling_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "sample_array",
+              "parameter_type": "array",
+              "required": true,
+              "default_value": "",
+              "hint": "Sample names or tags in the sampling log, e.g. [58@20-50, 57@20-50]",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "indicator_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: indicator names or aliases to list; empty = all indicators",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "indicator",
+                "write": false
+              }
+            },
+            {
+              "parameter": "provision_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: provisions (name, alias or tag) to list; empty = all provisions",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data",
+              "hint": "Root directory (relative to the project root); the csv is saved under observation/sample/{sampling log tag}/",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Name of the csv, saved as {output_name}.csv; default = the sample names joined by +",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

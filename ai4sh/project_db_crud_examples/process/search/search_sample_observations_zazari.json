@@ -1,0 +1,19 @@
+{
+  "process": [
+    {
+      "process": "search_sample_observations",
+      "overwrite": true,
+      "parameters": {
+        "sampling_log": "ai4sh-gr-zazari 2025",
+        "sample_array": [
+          "58@20-50",
+          "57@20-50"
+        ],
+        "indicator_array": "",
+        "provision_array": "",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "default"
+      }
+    }
+  ]
+}
