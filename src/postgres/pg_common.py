@@ -894,29 +894,32 @@ class PG_common():
         @return The record containing the foreign key, or None if not found.
         """
 
-        # Look for foregin key using the name of the foregign key itself, if not found try the table unitity.foreign_key
+        # Find the table of the foreign key: 1. from the prefix (<table>_id__...), 2. from the suffix when the prefix
+        # carries a role (<role>_<table>_id__<table>_<column>), 3. from the table utility.foreign_key
         keyL = key.split('__')
 
         if value in [0, 'none', 'null', '']:
             return (0,)
         
-        table_name = key.split('__')[0].rsplit('_', 1)[0]
-        
-        sql = "SELECT table_schema FROM information_schema.tables WHERE table_name = '%s';" %table_name
+        def _Search_table(table_name):
+            # Search value in the unique text columns of table_name, then as a composed name.
+            # Returns (rec, error_msg); error_msg is '' when the table does not exist.
+            sql = "SELECT table_schema FROM information_schema.tables WHERE table_name = '%s';" %table_name
 
-        schema_name = self._Execute_search_single_sql(sql)
+            schema_name = self._Execute_search_single_sql(sql)
 
-        error_msg = ''
+            if not schema_name:
+                return None, ''
 
-        if schema_name:
             # SELECT the unique columns from the matching table
             unique_columns = self._Get_unique_keys(schema_name[0], table_name)
+
             for column in unique_columns:
 
                 # It is not possible to search an fk value in a column that ends with _id, because it is not possible to know the name of the column in the foreign table that should be searched for the value
                 if column[0].endswith('_id'):
                     continue
-                
+
                 queryD = {column[0]: value}
                 parameter_L = ['id']
                 rec = self._Single_search(queryD, parameter_L, schema_name[0], table_name)
@@ -929,20 +932,52 @@ class PG_common():
 
                         print (msg)
 
-                    return rec
+                    return rec, ''
 
             # A composed name (e.g. sampling_log_name@provision_name) given with an alias or tag for one of its parts
             rec = self._Resolve_composed_name(table_name, value)
 
             if rec:
 
-                return rec
+                return rec, ''
 
-            error_msg += '     🔺 WARNING Cannot find foreign key <%s> in schema.table <%s.%s>\n ' %(value, schema_name[0], table_name)
-            
+            msg = '     🔺 WARNING Cannot find foreign key <%s> in schema.table <%s.%s>\n ' %(value, schema_name[0], table_name)
+
             # unique_columns can be empty (table with only a PRIMARY KEY): no loop variable to report
             searched_columns = ', '.join(c[0] for c in unique_columns if not c[0].endswith('_id')) or 'no unique text column'
-            error_msg += '    🔑 Check spelling or add the value <%s> to the column <%s> in schema.table <%s.%s>' % (value, searched_columns, schema_name[0], table_name)
+            msg += '    🔑 Check spelling or add the value <%s> to the column <%s> in schema.table <%s.%s>' % (value, searched_columns, schema_name[0], table_name)
+
+            return None, msg
+
+        # 1. The table from the prefix: observation_log_id__observation_log_name -> observation_log
+        prefix_table = keyL[0].rsplit('_', 1)[0]
+
+        rec, error_msg = _Search_table(prefix_table)
+
+        if rec:
+            return rec
+
+        # 2. The table from the suffix, when the prefix carries a role (dst_unit_id__unit_name -> unit,
+        # parent_landuse_id__landuse_alias -> landuse): drop the trailing _<column>, the longest existing table wins
+        if not error_msg and len(keyL) > 1:
+
+            suffix_L = keyL[1].split('_')
+
+            for n in range(len(suffix_L) - 1, 0, -1):
+
+                suffix_table = '_'.join(suffix_L[:n])
+
+                if suffix_table == prefix_table:
+                    continue
+
+                rec, error_msg = _Search_table(suffix_table)
+
+                if rec:
+                    return rec
+
+                if error_msg:
+                    # the table exists but the value is not in it: report this table
+                    break
 
         if verbose > 2:
         
