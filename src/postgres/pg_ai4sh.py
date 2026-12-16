@@ -274,10 +274,21 @@ class PG_manage_AI4SH:
 
                 below_dl = False
 
+                uncertain = False
+
                 # check if the values is a string, if so, strip it
                 if isinstance(at_columns_D[col], str):
 
                     at_columns_D[col] = at_columns_D[col].strip()
+
+                    # '?value': an uncertain value (e.g. a calculation outside its normal validity), stored as the
+                    # value with observation_measurement.uncertain = True; may be combined with '<' as '?<value'
+                    if at_columns_D[col].startswith('?'):
+
+                        uncertain = True
+
+                        # the rest ('4.61', '<DL', '<0.5') is parsed below as any other text value
+                        at_columns_D[col] = at_columns_D[col][1:].strip()
 
                     # '<DL' (any case): below the detection limit registered in
                     # observation_utility.detection_limit, replaced by its solve function (e.g. dl/2)
@@ -323,6 +334,10 @@ class PG_manage_AI4SH:
                 if below_dl:
 
                     return_D[index_nr]['below_dl'] = True
+
+                if uncertain:
+
+                    return_D[index_nr]['uncertain'] = True
                 
                 index_nr += 1
 
@@ -1292,6 +1307,63 @@ class PG_manage_AI4SH:
             params += [list(provisions)] * 3
 
         sql += ' ORDER BY OS.name, OUP.name, OUI.name, OO.subsample, OO.replicate;'
+
+        return pg_session_C._Execute_search_all_sql(sql, params) or []
+
+    def _Retrieve_beerkan_tests(self, sampling_log_id, pg_session_C, samples=None, observation_log_id=None):
+        '''Return the raw Beerkan infiltration tests (observation.infiltration_beerkan) of the samples in one sampling
+        log; samples (names or tags) and observation_log_id are optional filters.
+
+        One row per test: (observation log name, sample id, sample name, subsample, replicate, initial and final soil
+        moisture, bulk density unit name, initial and final bulk density, ring diameter unit name, ring diameter,
+        water volume unit name, water volume, pour times array (s), observed_at).
+        '''
+        sql = 'SELECT OOL.name, OS.id, OS.name, OIB.subsample, OIB.replicate, \
+                OIB.initial_soil_moisture_volume_fraction, OIB.final_soil_moisture_volume_fraction, \
+                BDU.name, OIB.initial_bulk_density, OIB.final_bulk_density, \
+                RDU.name, OIB.ring_diameter, WVU.name, OIB.water_volume, \
+                OIB.water_unit_infiltration_time_seconds_array, OIB.observed_at \
+            FROM observation.infiltration_beerkan AS OIB \
+            INNER JOIN observation.sample AS OS ON OS.id = OIB.sample_id \
+            INNER JOIN observation.observation_log AS OOL ON OOL.id = OIB.observation_log_id \
+            LEFT JOIN observation_utility.unit AS BDU ON BDU.id = OIB.bulk_density_unit_id \
+            LEFT JOIN observation_utility.unit AS RDU ON RDU.id = OIB.ring_diameter_unit_id \
+            LEFT JOIN observation_utility.unit AS WVU ON WVU.id = OIB.water_volume_unit_id \
+            WHERE OS.sampling_log_id = %s'
+
+        params = [int(sampling_log_id)]
+
+        if samples:
+            sql += ' AND (OS.name = ANY(%s) OR OS.tag = ANY(%s))'
+            params += [list(samples), list(samples)]
+
+        if observation_log_id is not None:
+            sql += ' AND OIB.observation_log_id = %s'
+            params.append(int(observation_log_id))
+
+        sql += ' ORDER BY OS.name, OIB.subsample, OIB.replicate;'
+
+        return pg_session_C._Execute_search_all_sql(sql, params) or []
+
+    def _Retrieve_sample_texture(self, sample_ids, provision_id, indicators, pg_session_C):
+        '''Return the particle size (texture) measurements of the samples from one provision (e.g. the wetlab).
+
+        indicators: indicator names or aliases (e.g. clay, fine silt, ...). One row per measurement:
+        (sample id, subsample, replicate, indicator name, indicator alias, value, unit name).
+        '''
+        sql = 'SELECT OO.sample_id, OO.subsample, OO.replicate, OUI.name, OUI.alias, OOM.value, OUU.name \
+            FROM observation.observation_measurement AS OOM \
+            INNER JOIN observation.observation AS OO ON OO.id = OOM.observation_id \
+            INNER JOIN observation.observation_log AS OOL ON OOL.id = OO.observation_log_id \
+            INNER JOIN observation_utility.indicator AS OUI ON OUI.id = OOM.indicator_id \
+            LEFT JOIN observation_utility.provision_indicator AS OUPI \
+                ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
+            LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            WHERE OO.sample_id = ANY(%s) AND OOL.provision_id = %s \
+                AND (OUI.name = ANY(%s) OR OUI.alias = ANY(%s)) \
+            ORDER BY OO.sample_id, OO.subsample, OO.replicate, OUI.name;'
+
+        params = [[int(i) for i in sample_ids], int(provision_id), list(indicators), list(indicators)]
 
         return pg_session_C._Execute_search_all_sql(sql, params) or []
 

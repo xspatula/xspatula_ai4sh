@@ -1,0 +1,29 @@
+{
+  "process": [
+    {
+      "process": "calculate_best_infiltration",
+      "overwrite": true,
+      "parameters": {
+        "sampling_log": "ai4sh-se-loennstorp 2024",
+        "beerkan_observation_log": "",
+        "sample_array": "",
+        "texture_provision": "ai4sh-agrolab",
+        "variant": "best-steady",
+        "theta_s": "final",
+        "psd_classes": "all",
+        "particle_density": 2.65,
+        "steady_points": 4,
+        "min_pours": 5,
+        "short_min_pours": 3,
+        "short_max_nrmse": 0.06,
+        "dst_observation_log": "default",
+        "dst_provision": "best-steady xspatula",
+        "contact_name": "Thomas Gumbricht",
+        "contact_email": "thomas.gumbricht@natgeo.su.se",
+        "output_root_fp": "./import_data/infiltration/excel/calculated",
+        "output_name": "best-steady_se-loennstorp_2024",
+        "plot": true
+      }
+    }
+  ]
+}

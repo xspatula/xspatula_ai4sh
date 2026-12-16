@@ -181,6 +181,10 @@ select/select_observations_v10_sql.json
 
 search/search_sample_observations_v10_sql.json
 
+### CALCULATE ###
+
+calculate/calculate_best_infiltration_v10_sql.json
+
 pandas/pandas_inspect_v10_sql.json
 
 ### PLOT ###

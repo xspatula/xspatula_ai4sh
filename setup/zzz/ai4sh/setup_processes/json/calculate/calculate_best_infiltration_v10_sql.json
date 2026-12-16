@@ -1,0 +1,332 @@
+{
+  "process": [
+    {
+      "process": "add_root_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "calculate_data",
+        "title": "Calculate data",
+        "label": "Root for processes that calculate new observations from observations in the database; results are written as import-format files (Excel) with a JSON sidecar and inserted with insert_tabular_data"
+      }
+    },
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "calculate_data",
+        "process": "calculate_best_infiltration",
+        "min_user_stratum": 1,
+        "title": "Calculate BEST infiltration",
+        "label": "BEST (Beerkan Estimation of Soil Transfer parameters, best-steady or best-slope) from the raw Beerkan tests and the texture of the samples; writes observations and observation log as Excel for manage_observation(_log), plus a JSON sidecar with settings and diagnostics."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "sampling_log",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Name or tag of the sampling log with the Beerkan tests, e.g. ai4sh-se-loennstorp 2024",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sampling_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "beerkan_observation_log",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: name or tag of the observation log of the raw Beerkan tests; empty = all Beerkan tests of the sampling log",
+              "schema_table": {
+                "schema": "observation",
+                "table": "observation_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "sample_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: sample names or tags; empty = all samples with a Beerkan test",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "texture_provision",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "ai4sh-agrolab",
+              "hint": "Provision (name, alias or tag) of the particle size data (clay, fine silt, coarse silt, fine sand, coarse sand, or clay, silt, sand)",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "variant",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "best-steady",
+              "hint": "BEST variant: best-steady (Bagarello et al. 2014) or best-slope (Lassabatere et al. 2006)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "theta_s",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "final",
+              "hint": "Saturated water content: final (final soil moisture of the test) or porosity (1 - initial bulk density / particle density)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "psd_classes",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "all",
+              "hint": "Texture classes for the PSD fit: all (five, falls back to three if missing) or three (clay, silt, sand)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "particle_density",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 2.65,
+              "hint": "Particle density (g*cm^-3) for the porosity",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "beta",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.6,
+              "hint": "Integral shape parameter beta",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "gamma",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.75,
+              "hint": "Proportionality constant gamma for the lateral flow",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "min_pours",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 5,
+              "hint": "Fewest pours for the BEST fit; shorter tests get only porosity, theta_s, n, m, infiltration suction and depths",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "short_min_pours",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 3,
+              "hint": "Tests with short_min_pours <= pours < min_pours get the BEST fit on all pours if their nRMSE <= short_max_nrmse; the BEST indicators are then flagged uncertain",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "short_max_nrmse",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.06,
+              "hint": "Highest nRMSE (RMSE of the linear fit on all pours / depth of one pour) for a short test; 0 = short tests get no BEST fit",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "steady_points",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 4,
+              "hint": "Steady state = the last steady_points points (linear fit); 0 = automatic (steady_min_points, steady_r2)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "steady_min_points",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 3,
+              "hint": "Automatic steady state (steady_points = 0): fewest points of the tail",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "steady_r2",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.98,
+              "hint": "Automatic steady state (steady_points = 0): lowest r2 of the linear fit; the longest tail with r2 >= this is used",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "transient_min_points",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 3,
+              "hint": "best-slope: fewest early points for the sorptivity fit",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "transient_tmax_check",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "best-slope: keep only transient fits whose last point is within t_max",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "dst_observation_log",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Observation log name written to the results; default = {sampling log name}@{dst_provision}",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "dst_provision",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Provision of the results; default = {variant} xspatula, e.g. best-steady xspatula",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "contact_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Contact name written to the observation log file",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "contact_email",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Contact email written to the observation log file",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./import_data/infiltration/excel/calculated",
+              "hint": "Directory (relative to the project root) of the result files",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Base name of the result files ({output_name}.xlsx, _observation_log.xlsx, .json, .png); default = {variant}_{sampling log tag}",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "plot",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "Also save {output_name}.png with the cumulative infiltration and the fitted lines per test",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
