@@ -11,4 +11,4 @@ table with an auto_name rule is covered. Hooked into `_Check_get_foreign_key` an
 (`src/lib/structure.py`); success prints the canonical name at verbose ≥ 1, more than one match is an error.
 Separators `_`, `@` and `#` are reserved in name/alias/tag. Optional concat arguments (`site?`) are dropped with their
 separator when empty, `'none'` or 0 — e.g. observation_log name `'%s@%s#%s#%s'` (sampling_log@provision#preparation alias#rescan_nr; tag uses `.` instead of `#`,
-added 2026-10-17). `pg_common.py` and `structure.py` are kept byte-identical with `xspatula_lucas` and `xspatula_core`.
+added 2026-10-17). `pg_common.py` and `structure.py` are kept byte-identical with `xspatula_lucas` and `xspatula_core`. `utils/csv_read_write.py` is byte-identical in ai4sh, lucas, core and xspectre; since 2026-12-16 `Read_excel`/`Read_csv` strip leading/trailing white space from headers and text cells (`Strip_cell`).

@@ -11,6 +11,8 @@ safety features like file existence checking and automatic CSV formatting.
 The module includes four main functions:
 - **Read_csv()**: Safe CSV reading with file existence validation
 - **Read_excel()**: Excel-dialect CSV reading with existence validation
+
+Both readers strip leading and trailing white space from headers and text cells (Strip_cell).
 - **Write_txt_L()**: Simple text file writing from string lists
 - **Write_csv_header_data()**: Structured CSV writing with headers
 
@@ -26,6 +28,14 @@ from os import path
 
 # Third parthy imports
 import pandas as pd
+
+def Strip_cell(value):
+    '''Return value without leading and trailing white space if it is a string, else unchanged.
+
+    Imported data never needs that white space, and a stray blank breaks foreign key lookups
+    (e.g. quantity "infiltration depth " not matching "infiltration depth").
+    '''
+    return value.strip() if isinstance(value, str) else value
 
 def Read_csv(FPN, mode = 'r'):
     """!
@@ -66,9 +76,9 @@ def Read_csv(FPN, mode = 'r'):
    
         csvreader = csv.reader(csv_file)
 
-        column_L = next(csvreader)
+        column_L = [Strip_cell(c) for c in next(csvreader)]
 
-        data_L_L = [row for row in csvreader]
+        data_L_L = [[Strip_cell(y) for y in row] for row in csvreader]
 
     return (column_L, data_L_L)
 
@@ -112,11 +122,11 @@ def Read_excel(FPN):
         # turned into 93) and an integer column with blank cells stays int (not 642.0)
         result = pd.read_excel(FPN, dtype=object)
 
-        column_L =list(result.columns.values)
+        column_L = [Strip_cell(c) for c in result.columns.values]
 
         #data_L_L = result.values.tolist()
 
-        data_L_L = [[y if pd.notna(y) else 'null' for y in x] for x in result.values.tolist()]
+        data_L_L = [[Strip_cell(y) if pd.notna(y) else 'null' for y in x] for x in result.values.tolist()]
         
 
     except:
