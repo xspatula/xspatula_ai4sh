@@ -73,11 +73,17 @@ class Process_search(Process_select):
         missing = [s for s in samples if s not in set(df['sample'])]
 
         if missing:
-            print('    ⚠️  No measurements (or no such sample) in %s for: %s' % (sampling_log[1], missing))
+
+            if indicators or provisions:
+                print('    ⚠️  No measurements matching the filters (or no such sample) in %s for: %s' % (
+                    sampling_log[1], missing))
+
+            else:
+                print('    ⚠️  No measurements (or no such sample) in %s for: %s' % (sampling_log[1], missing))
 
         for label, wanted, col in (('indicator', indicators, 'indicator'), ('provision', provisions, 'provision')):
 
-            if wanted and not df.empty:
+            if wanted:
 
                 found = set(df[col])
 
@@ -106,7 +112,17 @@ class Process_search(Process_select):
         output_name = self._Param('output_name', 'default')
 
         if output_name in ('', 'default'):
-            output_name = re.sub(r'[^a-z0-9.-]+', '-', '+'.join(samples))[:80].strip('-')
+
+            # Filters are part of the default name, so a filtered search never overwrites the unfiltered csv
+            name = '+'.join(samples)
+
+            if indicators:
+                name += '__' + '+'.join(indicators)
+
+            if provisions:
+                name += '__' + '+'.join(provisions)
+
+            output_name = re.sub(r'[^a-z0-9._-]+', '-', name)[:120].strip('-')
 
         csv_fpn = os.path.join(out_dir, '%s.csv' % output_name)
 

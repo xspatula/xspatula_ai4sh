@@ -1,5 +1,5 @@
 -- All observation measurements of one sample in one sampling log, read-only.
--- Run in psql:  psql -v sampling_log='ai4sh-gr-zazari 2025' -v sample='58@20-50' -f sample_measurements.sql
+-- Run in psql:  psql -v sampling_log='ai4sh-gr-zazari 2025' -v sample='58@20-50' -f search_sample_observations.sql
 -- (or edit the two \set lines and run without -v).
 -- Sampling log and sample may be given as name or tag. The unit is the one the provision records the indicator in
 -- (observation_utility.provision_indicator), the same unit the import uses.

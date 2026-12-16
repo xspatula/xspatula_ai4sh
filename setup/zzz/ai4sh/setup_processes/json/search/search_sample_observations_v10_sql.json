@@ -89,7 +89,7 @@
               "parameter_type": "text",
               "required": false,
               "default_value": "default",
-              "hint": "Name of the csv, saved as {output_name}.csv; default = the sample names joined by +",
+              "hint": "Name of the csv, saved as {output_name}.csv; default = the sample names joined by +, followed by __indicators and __provisions when filters are set",
               "schema_table": {
                 "schema": "observation",
                 "table": "sample",
