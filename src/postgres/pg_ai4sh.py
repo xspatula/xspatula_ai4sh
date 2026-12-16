@@ -281,32 +281,36 @@ class PG_manage_AI4SH:
 
                     # '<DL' (any case): below the detection limit registered in
                     # observation_utility.detection_limit, replaced by its solve function (e.g. dl/2)
-                    if at_columns_D[col].lower() == '<dl':
+                    # inner spaces ignored, so '< DL' is also below the detection limit
+                    if ''.join(at_columns_D[col].split()).lower() == '<dl':
 
                         below_dl = True
 
                         at_columns_D[col] = self._Solve_detection_limit(query_D['observation_id'], indicator_D[col], col, pg_session_C)
 
-                    # '<number': below a stated limit, set to half the limit
-                    elif at_columns_D[col].startswith('<'):
+                    else:
 
-                        below_dl = True
+                        raw_value = at_columns_D[col]
 
-                        at_columns_D[col] = float(at_columns_D[col].strip('<'))/2.0
+                        try:
 
-                    try:
+                            # '<number': below a stated limit, set to half the limit
+                            if raw_value.startswith('<'):
 
-                        if at_columns_D[col] is not None:
+                                at_columns_D[col] = float(raw_value[1:].strip())/2.0
 
-                            at_columns_D[col] = float(at_columns_D[col])
+                                below_dl = True
 
-                    except ValueError:
+                            else:
 
-                        msg = '⚠️ Value for indicator %s is not a number: %s' %(col, at_columns_D[col])
-                        print(msg)
-                        at_columns_D[col] = None
+                                at_columns_D[col] = float(raw_value)
 
-                        pass
+                        except ValueError:
+
+                            # e.g. '<', '<LOD' or text: skipped with a warning, the import continues
+                            print('⚠️ Value for indicator %s is not a number: %s - value skipped' %(col, raw_value))
+
+                            at_columns_D[col] = None
 
                 # check if the value is not None, if it is None, skip it
                 if at_columns_D[col] is None:

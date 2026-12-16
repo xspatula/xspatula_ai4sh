@@ -131,6 +131,20 @@
               "hint": "Optional: observation logs (names or tags) to take the observations from"
             },
             {
+              "parameter": "exclude_below_dl",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True leaves out values that replace a below-detection-limit recording (<DL, <number); the other values of the observation are kept"
+            },
+            {
+              "parameter": "exclude_uncertain",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True leaves out uncertain values (negative recordings stored as absolute values); the other values of the observation are kept"
+            },
+            {
               "parameter": "targetfeaturesymbols",
               "parameter_type": "text",
               "required": false,

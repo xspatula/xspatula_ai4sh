@@ -396,6 +396,16 @@ class Process_select(Get_schema_table):
 
         return str(value).strip() if not isinstance(value, (int, float)) else value
 
+    def _Param_bool(self, parameter):
+        '''Return a boolean process parameter; a missing parameter or the text false/0/no/empty is False.'''
+
+        value = getattr(self.process_S.process.parameters, parameter, False)
+
+        if isinstance(value, str):
+            return value.strip().lower() in ('true', '1', 'yes')
+
+        return bool(value)
+
     def _Find_one(self, schema, table, value, parent_D=None):
         '''Return (id, name, tag) of the single record in schema.table with name, tag or alias = value.
 
@@ -1773,6 +1783,30 @@ class Process_select(Get_schema_table):
 
         df = df[OBSERVATION_KEY_COLUMNS + indicator_cols + flag_cols]
 
+        # ---- Exclude flagged values: set to missing (flag cleared), the other values of the observation are kept ----
+        excluded_D = {}
+
+        for flag_param, prefix in (('exclude_below_dl', BELOW_DL_PREFIX), ('exclude_uncertain', UNCERTAIN_PREFIX)):
+
+            if not self._Param_bool(flag_param):
+                continue
+
+            n = 0
+
+            for label in indicator_cols:
+
+                flagged = df[prefix + label] & df[label].notna()
+
+                n += int(flagged.sum())
+
+                df.loc[flagged, label] = np.nan
+
+                df.loc[flagged, prefix + label] = False
+
+            excluded_D[flag_param] = n
+
+            print('    Excluded by %s: %d values' % (flag_param, n))
+
         # ---- Depth filter (only when profile data exists) ----
         before = len(df)
 
@@ -1849,6 +1883,9 @@ class Process_select(Get_schema_table):
             'data_range': data_range,
             'sample_filter': scope_D['sample_filter'],
             'observation_log_array': self._Parse_array('observation_log_array'),
+            'exclude_below_dl': self._Param_bool('exclude_below_dl'),
+            'exclude_uncertain': self._Param_bool('exclude_uncertain'),
+            'n_values_excluded': excluded_D,
             'group_counts': group_counts_D,
             'output_name': output_name,
             'n_observations': len(df),

@@ -65,6 +65,20 @@
               "hint": "True draws values replacing a below-detection-limit recording as hollow markers"
             },
             {
+              "parameter": "mark_uncertain",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True draws uncertain values (negative recordings stored as absolute values) as hollow markers with a dashed edge"
+            },
+            {
+              "parameter": "mean_detected",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True draws, where below-detection-limit values are included, the mean of the values above the detection limit as a dashed line (strip: per group; indicator_scatter: per axis, all groups)"
+            },
+            {
               "parameter": "log_scale",
               "parameter_type": "boolean",
               "required": false,

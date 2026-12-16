@@ -762,8 +762,10 @@ class Process_import_JSON(Get_schema_table):
             at_params_D = retrieve_function(updated_query_D, at_columns_D, self.pg_session_C)
 
             if not at_params_D:
-    
-                self._Report_failure('.  ❌ ERROR: could not retrieve @-record for %s.%s' % (schema, table))
+
+                # every @ value was skipped (warned above, e.g. <DL without a registered limit) - not an error
+                print('.  ⚠️ no @-values stored for %s.%s, observation %s: all values skipped (see warnings above)'
+                      % (schema, table, updated_query_D.get('observation_id')))
 
                 return None
 

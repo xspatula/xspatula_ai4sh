@@ -74,6 +74,9 @@ GROUP_MARKERS = ['o', 's', '^', 'D', 'v', 'P', 'X', '<', '>', 'p', 'h', '*']
 # Prefix of the below detection limit flag column per indicator (see select.BELOW_DL_PREFIX)
 BELOW_DL_PREFIX = 'below_dl__'
 
+# Prefix of the uncertain flag column per indicator (see select.UNCERTAIN_PREFIX)
+UNCERTAIN_PREFIX = 'uncertain__'
+
 
 def _Spectral_kind(col):
     '''Return the kind of a spectral column: band (wl_*/wn_*), d (derivative), pc, wc or wt.'''
@@ -1442,21 +1445,38 @@ class Process_plot(Get_schema_table):
         return {g: (GROUP_COLORS[i % len(GROUP_COLORS)], GROUP_MARKERS[i % len(GROUP_MARKERS)])
                 for i, g in enumerate(groups)}
 
-    def _Scatter_group(self, ax, x, y, censored, color, marker, mark_below_dl, label=None):
-        '''Draw one group: filled markers, hollow (same colour) where a value replaces a below-detection-limit
-        recording and mark_below_dl is set. A thin surface ring separates overlapping markers.'''
+    def _Scatter_group(self, ax, x, y, censored, uncertain, color, marker):
+        '''Draw one group: filled markers; hollow (same colour) where a value replaces a below-detection-limit
+        recording (censored), hollow with a dashed edge where a value is uncertain (negative recording stored as
+        absolute). The masks are already off when marking is not wanted. A thin surface ring separates overlapping
+        filled markers.'''
 
-        if mark_below_dl and censored.any():
+        uncertain = uncertain & ~censored
 
-            ax.scatter(x[~censored], y[~censored], s=40, color=color, marker=marker, edgecolors='white',
-                       linewidths=0.6, alpha=0.85, label=label, zorder=3)
+        plain = ~(censored | uncertain)
 
+        if plain.any():
+            ax.scatter(x[plain], y[plain], s=40, color=color, marker=marker, edgecolors='white',
+                       linewidths=0.6, alpha=0.85, zorder=3)
+
+        if censored.any():
             ax.scatter(x[censored], y[censored], s=40, facecolors='none', edgecolors=color, marker=marker,
                        linewidths=1.2, alpha=0.85, zorder=3)
-        else:
 
-            ax.scatter(x, y, s=40, color=color, marker=marker, edgecolors='white', linewidths=0.6, alpha=0.85,
-                       label=label, zorder=3)
+        if uncertain.any():
+            ax.scatter(x[uncertain], y[uncertain], s=48, facecolors='none', edgecolors=color, marker=marker,
+                       linewidths=1.2, linestyles=(0, (2, 1.5)), alpha=0.95, zorder=3)
+
+    def _No_data_panel(self, ax, xlabel, ylabel):
+        '''Panel without observations (e.g. a pair with no common values after the good-values screening):
+        no axes scale, the labels kept and "no data" in the middle.'''
+
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_xlabel(xlabel, fontsize=9)
+        ax.set_ylabel(ylabel, fontsize=9)
+        ax.text(0.5, 0.5, 'no data', transform=ax.transAxes, ha='center', va='center', fontsize=9, color='#555555')
+        ax.set_title('n=0', fontsize=8, loc='right', color='#555555')
 
     def _Plot_group_scatter(self):
         '''Scatter plot of observations coloured/marked by a group column of a select_observations Parquet, to
@@ -1466,7 +1486,11 @@ class Process_plot(Get_schema_table):
         group with a bias shows as a shifted cloud. plot_type strip: one panel per indicator, the values per group
         (jittered) with the group median as a bar. observation_log_array restricts the observations, e.g. to one
         site, so that a site effect is not read as an instrument bias. mark_below_dl draws values that replace a
-        below-detection-limit recording as hollow markers; log_scale uses log axes (values <= 0 are left out).
+        below-detection-limit recording as hollow markers, mark_uncertain draws uncertain values (negative recordings
+        stored as absolute) hollow with a dashed edge. mean_detected draws, where below-detection-limit values are
+        in the data, the mean of the detected values (not below DL) as a dashed line: strip per group, beside the
+        median of all values; indicator_scatter one line per axis over all groups. log_scale uses log axes (values
+        <= 0 are left out).
         '''
         p = self.process_S.process.parameters
 
@@ -1537,9 +1561,19 @@ class Process_plot(Get_schema_table):
                 print('    ERROR: no observations in observation_log_array %s' % logs)
                 return
 
-        mark_below_dl = bool(getattr(p, 'mark_below_dl', True))
+        def as_bool(name, default):
+            value = getattr(p, name, default)
+            if isinstance(value, str):
+                return value.strip().lower() in ('true', '1', 'yes')
+            return bool(value)
 
-        log_scale = bool(getattr(p, 'log_scale', False))
+        mark_below_dl = as_bool('mark_below_dl', True)
+
+        mark_uncertain = as_bool('mark_uncertain', True)
+
+        mean_detected = as_bool('mean_detected', True)
+
+        log_scale = as_bool('log_scale', False)
 
         symbols = self._Load_feature_symbols()
 
@@ -1548,9 +1582,19 @@ class Process_plot(Get_schema_table):
             unit = units_D.get(ind, '') if unit in ('', 'native') else unit
             return '%s [%s]' % (label, unit) if unit else label
 
-        def censored_of(ind, frame):
-            col = BELOW_DL_PREFIX + ind
+        def flag_of(prefix, ind, frame):
+            col = prefix + ind
             return frame[col].fillna(False).astype(bool).values if col in frame.columns else np.zeros(len(frame), bool)
+
+        def censored_of(ind, frame):
+            return flag_of(BELOW_DL_PREFIX, ind, frame)
+
+        def uncertain_of(ind, frame):
+            return flag_of(UNCERTAIN_PREFIX, ind, frame)
+
+        detected_mean_style = dict(color='#222222', linewidth=1.2, linestyle=(0, (4, 3)), zorder=4)
+
+        mean_drawn = False
 
         groups = [g for g in styles if g in set(df[group_col])]
 
@@ -1573,7 +1617,15 @@ class Process_plot(Get_schema_table):
                 if log_scale:
                     frame = frame[(frame[xi] > 0) & (frame[yi] > 0)]
 
-                cens = censored_of(xi, frame) | censored_of(yi, frame)
+                if frame.empty:
+                    self._No_data_panel(ax, axis_label(xi), axis_label(yi))
+                    continue
+
+                cens_x, cens_y = censored_of(xi, frame), censored_of(yi, frame)
+
+                cens = (cens_x | cens_y) if mark_below_dl else np.zeros(len(frame), bool)
+
+                unc = (uncertain_of(xi, frame) | uncertain_of(yi, frame)) if mark_uncertain else np.zeros(len(frame), bool)
 
                 for g in groups:
 
@@ -1582,7 +1634,18 @@ class Process_plot(Get_schema_table):
                     if mask.any():
                         color, marker = styles[g]
                         self._Scatter_group(ax, frame[xi].values[mask], frame[yi].values[mask], cens[mask],
-                                            color, marker, mark_below_dl)
+                                            unc[mask], color, marker)
+
+                # Mean of the detected values per axis (all groups), where below-DL values are in the data
+                if mean_detected:
+
+                    if cens_x.any() and (~cens_x).any():
+                        ax.axvline(frame[xi].values[~cens_x].mean(), **detected_mean_style)
+                        mean_drawn = True
+
+                    if cens_y.any() and (~cens_y).any():
+                        ax.axhline(frame[yi].values[~cens_y].mean(), **detected_mean_style)
+                        mean_drawn = True
 
                 ax.set_xlabel(axis_label(xi), fontsize=9)
                 ax.set_ylabel(axis_label(yi), fontsize=9)
@@ -1616,7 +1679,13 @@ class Process_plot(Get_schema_table):
                 if log_scale:
                     frame = frame[frame[ind] > 0]
 
+                if frame.empty:
+                    self._No_data_panel(ax, '', axis_label(ind))
+                    continue
+
                 cens = censored_of(ind, frame)
+
+                unc = uncertain_of(ind, frame) if mark_uncertain else np.zeros(len(frame), bool)
 
                 for pos, g in enumerate(groups):
 
@@ -1631,9 +1700,17 @@ class Process_plot(Get_schema_table):
 
                     x = pos + rng.uniform(-0.25, 0.25, size=len(y))
 
-                    self._Scatter_group(ax, x, y, cens[mask], color, marker, mark_below_dl)
+                    g_cens = cens[mask]
+
+                    self._Scatter_group(ax, x, y, g_cens if mark_below_dl else np.zeros(len(y), bool), unc[mask],
+                                        color, marker)
 
                     ax.hlines(np.median(y), pos - 0.35, pos + 0.35, color='#222222', linewidth=2, zorder=4)
+
+                    # Mean of the detected values of the group, where the group has below-DL values
+                    if mean_detected and g_cens.any() and (~g_cens).any():
+                        ax.hlines(y[~g_cens].mean(), pos - 0.35, pos + 0.35, **detected_mean_style)
+                        mean_drawn = True
 
                 ax.set_xticks(range(len(groups)))
                 ax.set_xticklabels(groups, rotation=45, ha='right', fontsize=8)
@@ -1654,9 +1731,25 @@ class Process_plot(Get_schema_table):
         handles = [plt.Line2D([], [], linestyle='none', marker=styles[g][1], markersize=7, color=styles[g][0],
                               markeredgecolor='white', label='%s (%d)' % (g, counts.get(g, 0))) for g in groups]
 
-        if mark_below_dl and any(df[c].any() for c in df.columns if c.startswith(BELOW_DL_PREFIX)):
+        def any_flag(prefix):
+            return any(df[c].any() for c in df.columns if c.startswith(prefix))
+
+        if mark_below_dl and any_flag(BELOW_DL_PREFIX):
             handles.append(plt.Line2D([], [], linestyle='none', marker='o', markersize=7, markerfacecolor='none',
                                       markeredgecolor='#555555', label='below detection limit'))
+
+        if mark_uncertain and any_flag(UNCERTAIN_PREFIX):
+            # an empty scatter as legend key, as a Line2D marker cannot have a dashed edge
+            handles.append(axes.flat[0].scatter([], [], s=48, facecolors='none', edgecolors='#555555', marker='o',
+                                                linewidths=1.2, linestyles=(0, (2, 1.5)),
+                                                label='uncertain (negative as absolute)'))
+
+        if plot_type == 'strip':
+            handles.append(plt.Line2D([], [], color='#222222', linewidth=2, label='median, all values'))
+
+        if mean_drawn:
+            handles.append(plt.Line2D([], [], **{k: v for k, v in detected_mean_style.items() if k != 'zorder'},
+                                      label='mean, values above DL'))
 
         fig.legend(handles=handles, title=GROUP_BY_LABELS[group_by], loc='center left', bbox_to_anchor=(1.0, 0.5),
                    fontsize=8, title_fontsize=9, frameon=False)
@@ -1670,7 +1763,7 @@ class Process_plot(Get_schema_table):
 
         plt.tight_layout(rect=(0, 0.02, 1, 0.96))
 
-        if getattr(p, 'save', False):
+        if as_bool('save', False):
 
             plot_dir = self._Build_plot_output_path(project_root_fp)
 
@@ -1683,7 +1776,7 @@ class Process_plot(Get_schema_table):
             if self.verbose >= 1:
                 print('    Plot saved: %s' % fpn)
 
-        if getattr(p, 'show', True):
+        if as_bool('show', True):
             plt.show()
         else:
             plt.close(fig)
