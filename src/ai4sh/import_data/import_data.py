@@ -43,6 +43,26 @@ NO_LOWER_COLS = frozenset({
     'reverse_sequence'
 })
 
+# Columns that are text labels even when they look like numbers. Excel saves a year typed into a
+# "General" cell as a number, which Read_excel keeps as int (2024); force it to text ('2024') so the
+# staged JSON matches the TEXT column and text = text lookups never fail.
+TEXT_COLS = frozenset({
+    'datetime_tag'
+})
+
+def _As_text(value):
+    ''' Return a numeric cell as text; a whole float (2024.0) loses its decimal part
+    '''
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+
+        return value
+
+    if isinstance(value, float) and value.is_integer():
+
+        value = int(value)
+
+    return str(value)
+
 # Define classfication levels for substances
 CLASSIFICATION_TABLE_D  = {'manage_order':['manage_family','manage_genus','manage_species'], 
                            'manage_family':['manage_genus','manage_species'], 
@@ -248,6 +268,12 @@ class Process_import_JSON(Get_schema_table):
                 k: v.lower() if isinstance(v, str) and k.lower() not in NO_LOWER_COLS else v
                 for k, v in self.record_D[rec].items()
             }
+
+            for k in process_D['parameters']:
+
+                if k.lower() in TEXT_COLS:
+
+                    process_D['parameters'][k] = _As_text(process_D['parameters'][k])
 
             self.process_D['process'].append(process_D) 
 
