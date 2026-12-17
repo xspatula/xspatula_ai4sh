@@ -1,7 +1,0 @@
-{
-  "process": {
-    "job_folder": "import_data/utility/observation",
-    "process_sub_folder": "insert_process",
-    "pilot_file": "insert_observation_utility_inherit.txt"
-  }
-}
