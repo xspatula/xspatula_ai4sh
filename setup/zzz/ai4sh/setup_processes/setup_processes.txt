@@ -185,6 +185,8 @@ search/search_sample_observations_v10_sql.json
 
 calculate/calculate_best_infiltration_v10_sql.json
 
+calculate/soil_water_capacity_v10_sql.json
+
 pandas/pandas_inspect_v10_sql.json
 
 ### PLOT ###
@@ -196,6 +198,8 @@ plot/plot_correlation_matrix_v10_sql.json
 plot/plot_correlation_spectrum_v10_sql.json
 
 plot/plot_group_scatter_v10_sql.json
+
+plot/plot_soil_hydraulics_v10_sql.json
 
 ### MACHINE LEARNING ###
 

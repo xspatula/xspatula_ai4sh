@@ -1367,6 +1367,14 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql, params) or []
 
+    def _Retrieve_sample_profile(self, sample_ids, pg_session_C):
+        '''Return (sample id, profile_min, profile_max) (cm) of the samples (observation.sample_profile).'''
+
+        sql = 'SELECT sample_id, profile_min, profile_max FROM observation.sample_profile \
+            WHERE sample_id = ANY(%s) ORDER BY sample_id;'
+
+        return pg_session_C._Execute_search_all_sql(sql, [[int(i) for i in sample_ids]]) or []
+
     def _Retrieve_observations_for_scope(self, scope_D, indicator_ids, pg_session_C, observation_logs=None, provision_id=None):
         '''Return one row per measurement, unaggregated, for numeric indicators of samples in scope:
         (observation_id, sample_id, observation_log_name, observation_log_tag, serial_nr, subsample, replicate,

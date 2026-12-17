@@ -39,6 +39,8 @@ from src.ai4sh.spectral_columns import Band_value, Is_band_col, Parse_band_col, 
 
 from src.ai4sh.ml_transformers import Holdout_test_mask
 
+from src.ai4sh.plot_soil_hydraulics import Plot_soil_hydraulics_mixin
+
 from src.ai4sh.machine_learning_preprocess import _resolve_dataframe, _is_spectral_col, _col_to_index
 
 # Columns never correlated (identifiers, location, depth)
@@ -129,7 +131,7 @@ def _step_to_abbrev(step_label):
                 'lowess': 'lw', 'loess': 'lo', 'multi_filter': 'mf'}.get(method, method[:4])
     return ''.join(c if c.isalnum() else '' for c in step_label.lower())[:6]
 
-class Process_plot(Get_schema_table):
+class Process_plot(Plot_soil_hydraulics_mixin, Get_schema_table):
     '''Plot indicator distributions (boxplot, histogram) from a saved Parquet dataset.'''
 
     def __init__(self, process_S, pg_session_C, project_root_FP):
@@ -179,6 +181,10 @@ class Process_plot(Get_schema_table):
         elif self.process_S.process.process == 'plot_group_scatter':
 
             self._Plot_group_scatter()
+
+        elif self.process_S.process.process == 'plot_soil_hydraulics':
+
+            self._Plot_soil_hydraulics()
 
     # ------------------------------------------------------------------
     # Helpers

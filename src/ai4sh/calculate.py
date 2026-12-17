@@ -8,6 +8,9 @@ nothing is written to the database here.
 calculate_best_infiltration: BEST (Beerkan Estimation of Soil Transfer parameters) from the raw Beerkan tests
 (observation.infiltration_beerkan) and the texture of the same samples; see src/ai4sh/best_infiltration.py.
 
+soil_water_capacity: retention curves, field capacity, wilting point and plant available water from the raw Beerkan
+tests with Monte Carlo uncertainty, compared to euptfv2; files only, see src/ai4sh/calculate_soil_hydraulics.py.
+
 Created on 16 Dec 2026
 
 @author: thomasgumbricht
@@ -30,6 +33,8 @@ from src.ai4sh.select import Process_select
 
 from src.ai4sh import best_infiltration as best
 
+from src.ai4sh.calculate_soil_hydraulics import Soil_water_capacity_mixin
+
 # Unit factors to the units best_infiltration expects (cm, ml, g*cm^-3)
 RING_TO_CM_D = {'cm': 1.0, 'mm': 0.1, 'm': 100.0}
 
@@ -48,7 +53,7 @@ RESULT_INDICATORS = ['porosity', 'saturated water content', 'final infiltration 
                      'infiltration depth 1000s']
 
 
-class Process_calculate(Process_select):
+class Process_calculate(Soil_water_capacity_mixin, Process_select):
     '''Calculate observations from database content; reuses the parameter and lookup helpers of Process_select.'''
 
     def _Sub_process(self, json_file_key):
@@ -58,6 +63,10 @@ class Process_calculate(Process_select):
         if process == 'calculate_best_infiltration':
 
             self._Calculate_best_infiltration()
+
+        elif process == 'soil_water_capacity':
+
+            self._Soil_water_capacity()
 
         else:
             raise ValueError('Unknown calculate process: %s' % process)
@@ -236,14 +245,17 @@ class Process_calculate(Process_select):
 
         return {s: {c: float(np.mean(v)) for c, v in c_D.items()} for s, c_D in values_D.items()}
 
-    def _Best_one_test(self, test, texture_D, settings_D, dst_log):
-        '''Run BEST on one test record. Returns (import row or None, sidecar dict, plot dict or None).'''
+    def _Parse_beerkan_test(self, test, texture_D, settings_D):
+        '''Inputs of Run_best from one test record (_Retrieve_beerkan_tests row).
 
+        Returns (test_D, fractions_D, settings_run_D, side_D); test_D is None when the record cannot be used (the
+        reason is in side_D['flags'], side_D['status'] = 'failed').
+        '''
         (raw_log, sample_id, sample, subsample, replicate, theta_0, theta_final, bd_unit, bd_0, _bd_final,
          ring_unit, ring, volume_unit, volume, pour_seconds, observed_at) = test
 
-        side_D = {'sample': sample, 'subsample': subsample, 'replicate': replicate, 'beerkan_observation_log': raw_log,
-                  'flags': []}
+        side_D = {'sample': sample, 'sample_id': sample_id, 'subsample': subsample, 'replicate': replicate,
+                  'beerkan_observation_log': raw_log, 'observed_at': observed_at, 'flags': []}
 
         def _Fail(message):
 
@@ -251,7 +263,7 @@ class Process_calculate(Process_select):
 
             side_D['status'] = 'failed'
 
-            return None, side_D, None
+            return None, None, None, side_D
 
         if isinstance(pour_seconds, str):
             pour_seconds = [int(x) for x in re.split(r'[,{}\s]+', pour_seconds) if x]
@@ -293,6 +305,31 @@ class Process_calculate(Process_select):
                   'theta_s_source': settings_D['theta_s_source']}
 
         side_D['input'] = dict(test_D, texture=fractions_D)
+
+        return test_D, fractions_D, settings_run_D, side_D
+
+    def _Best_one_test(self, test, texture_D, settings_D, dst_log):
+        '''Run BEST on one test record. Returns (import row or None, sidecar dict, plot dict or None).'''
+
+        test_D, fractions_D, settings_run_D, side_D = self._Parse_beerkan_test(test, texture_D, settings_D)
+
+        # Sidecar as before the refactoring (no sample id / observed_at)
+        observed_at = side_D.pop('observed_at')
+
+        side_D.pop('sample_id')
+
+        if test_D is None:
+            return None, side_D, None
+
+        sample, subsample, replicate = side_D['sample'], side_D['subsample'], side_D['replicate']
+
+        def _Fail(message):
+
+            side_D['flags'].append(message)
+
+            side_D['status'] = 'failed'
+
+            return None, side_D, None
 
         try:
             values_D, diag_D = best.Run_best(test_D, fractions_D, settings_run_D)

@@ -1,0 +1,93 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "plot",
+        "process": "plot_soil_hydraulics",
+        "min_user_stratum": 1,
+        "title": "Plot soil hydraulics",
+        "label": "Plots of the soil_water_capacity output: texture triangle, infiltration curves, Ksat histogram, Ksat and FC/WP BEST vs euptfv2, retention curves with uncertainty, plant available water."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "project_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./project_soil_hydraulics/data",
+              "hint": "Directory (relative to the project root) of the soil_water_capacity output"
+            },
+            {
+              "parameter": "dataframe",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "output_name of the soil_water_capacity run to plot"
+            },
+            {
+              "parameter": "plot_type",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "legend, texture_triangle, infiltration, ksat_histogram, ksat_ptf, retention, fc_wp_ptf, paw; empty = all"
+            },
+            {
+              "parameter": "colormap",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "jet",
+              "hint": "Matplotlib colormap for the sample colours, the same in all plots (e.g. jet, viridis, tab20); default jet"
+            },
+            {
+              "parameter": "sample_legend",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "first",
+              "hint": "Sample colour legend beside the plots: first (only the first plot), all, or none; plot_type legend draws it on its own"
+            },
+            {
+              "parameter": "mark_uncertain",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True draws short (uncertain) Beerkan tests as hollow markers"
+            },
+            {
+              "parameter": "ptf_curves",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "retention: also draw the euptfv2 retention curves (dashed)"
+            },
+            {
+              "parameter": "ksat_bin_width",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 2,
+              "hint": "ksat_histogram: bin width (m/day)"
+            },
+            {
+              "parameter": "show",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Show the plots"
+            },
+            {
+              "parameter": "save",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Save the plots as PNG in {project_root_fp}/plot"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
