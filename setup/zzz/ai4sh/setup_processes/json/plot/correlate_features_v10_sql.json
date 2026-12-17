@@ -1,0 +1,184 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "plot",
+        "process": "correlate_features",
+        "min_user_stratum": 1,
+        "title": "Correlate features with targets",
+        "label": "Spearman/Pearson correlation of target indicators (e.g. enzyme activity rates) with indicator features (e.g. eDNA diversity or functional indexes) or eDNA taxa at a chosen rank, with p-values, Benjamini-Hochberg FDR and the top_n significant features per target."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "target_root_fp",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Directory (relative to the project root) of the target selection, e.g. the select_observations output of the enzyme rates"
+            },
+            {
+              "parameter": "target_dataframe",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "raw",
+              "hint": "Target Parquet: raw = the selected file in target_root_fp, previous, or a file name; rows are averaged per sample_id"
+            },
+            {
+              "parameter": "target_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Target columns (names or glob patterns); empty = all numeric non-key columns"
+            },
+            {
+              "parameter": "feature_root_fp",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Directory (relative to the project root) of the feature selection: an indicator selection or a select_edna_asv output"
+            },
+            {
+              "parameter": "feature_dataframe",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "raw",
+              "hint": "Feature Parquet: raw, previous or a file name"
+            },
+            {
+              "parameter": "feature_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Feature columns of an indicator selection (names or glob patterns); empty = all numeric non-key columns; not used for eDNA taxa"
+            },
+            {
+              "parameter": "taxon_rank",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "asv",
+              "hint": "eDNA taxa only: asv, species, genus, family, order, class or phylum; abundances are summed to the rank from the lineage"
+            },
+            {
+              "parameter": "abundance",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "rel_abundance",
+              "hint": "eDNA taxa only: rel_abundance or read_count (rarefied)"
+            },
+            {
+              "parameter": "min_prevalence",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.2,
+              "hint": "eDNA taxa only: a taxon is tested when present in at least this fraction of the eDNA samples"
+            },
+            {
+              "parameter": "clr_pseudocount",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0,
+              "hint": "eDNA taxa only: pseudocount of the centred log-ratio used by Pearson; 0 = half the smallest non-zero abundance"
+            },
+            {
+              "parameter": "spearman",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Spearman rank correlation (on the abundance for taxa); the primary method when true"
+            },
+            {
+              "parameter": "pearson",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Pearson correlation (on the clr for taxa)"
+            },
+            {
+              "parameter": "test_size",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.2,
+              "hint": "Holdout fraction of the target samples left out (the same split as plot_correlation_matrix and regression); 0 = all samples"
+            },
+            {
+              "parameter": "min_n",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 10,
+              "hint": "Pairs with fewer samples with both values are not tested"
+            },
+            {
+              "parameter": "alpha",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.05,
+              "hint": "A pair is significant when q (primary method) < alpha"
+            },
+            {
+              "parameter": "fdr",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "bh",
+              "hint": "bh = Benjamini-Hochberg q per target and method; none = q is p"
+            },
+            {
+              "parameter": "top_n",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 10,
+              "hint": "Number of significant features per target reported in top mode and listed in the json (0 = all significant)"
+            },
+            {
+              "parameter": "report",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "auto",
+              "hint": "matrix (heatmap targets x features), top (bars of the top_n per target) or auto (matrix up to 40 features)"
+            },
+            {
+              "parameter": "colormap",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "Spectral",
+              "hint": "Matplotlib colormap of the matrix"
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data/correlation",
+              "hint": "Directory (relative to the project root) for the csv, json and png"
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Output file stem; default = {target stem}__{feature stem}[_{taxon rank}]"
+            },
+            {
+              "parameter": "show",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Show the plot"
+            },
+            {
+              "parameter": "save",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "Save csv (all tested pairs), json (selected features per target) and png"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

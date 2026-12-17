@@ -25,6 +25,9 @@ indicators unaggregated, one row per observation, with the columns that group ob
 sampling_log and observation_log tags and the provision serial nr (OBSERVATION_GROUP_COLUMNS) - and per indicator
 below_dl__{indicator} and uncertain__{indicator} flags. Used by plot_group_scatter to compare instruments (serial nr) or logs/campaigns.
 
+The process select_edna_asv (_Select_edna_asv, src/ai4sh/select_edna.py) saves the eDNA ASV abundances of one
+method pipeline in long format, one row per observation and ASV (role edna_asv), read by correlate_features.
+
 Separate selections are joined into one project dataset by the process compile_dataset (_Compile_dataset),
 on the key column sample_id.
 
@@ -67,6 +70,8 @@ from src.ai4sh.feature_symbols import Load_target_units
 from src.ai4sh.parquet_units import Save_parquet_with_units, Read_parquet_with_units, INDICATOR_STEPS
 
 from src.ai4sh.previous_dataframe import Register_parquet
+
+from src.ai4sh.select_edna import Select_edna_mixin
 
 from src.ai4sh.spectral_columns import (Band_col_name, Is_band_col, Normalize_signal_type, Set_signal_type,
                                        DEFAULT_SIGNAL_TYPE)
@@ -158,7 +163,7 @@ BELOW_DL_PREFIX = 'below_dl__'
 UNCERTAIN_PREFIX = 'uncertain__'
 
 
-class Process_select(Get_schema_table):
+class Process_select(Select_edna_mixin, Get_schema_table):
     '''Select spectra, indicators and covariates from the database and save locally as Parquet.'''
 
     def __init__(self, process_S, pg_session_C, project_root_FP=None):
@@ -192,6 +197,10 @@ class Process_select(Get_schema_table):
         elif process == 'identify_indicator':
 
             self._Identify_indicator()
+
+        elif process == 'select_edna_asv':
+
+            self._Select_edna_asv()
 
         else:
             raise ValueError('Unknown process type: %s' % process)

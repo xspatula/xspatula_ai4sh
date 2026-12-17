@@ -1,0 +1,29 @@
+{
+  "process": [
+    {
+      "process": "correlate_features",
+      "parameters": {
+        "target_root_fp": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh",
+        "target_dataframe": "bob_enzymes_good",
+        "target_array": "",
+        "spearman": true,
+        "pearson": true,
+        "test_size": 0.2,
+        "min_n": 10,
+        "alpha": 0.05,
+        "fdr": "bh",
+        "output_root_fp": "./project_digit_soil/data/correlation",
+        "show": true,
+        "save": true,
+        "feature_root_fp": "./project_digit_soil/data/indicator/ai4sh",
+        "feature_dataframe": "edna_indexes_0-100",
+        "feature_array": [
+          "fungi functional prediction *"
+        ],
+        "report": "matrix",
+        "top_n": 0,
+        "output_name": "enzyme_fungi_function"
+      }
+    }
+  ]
+}

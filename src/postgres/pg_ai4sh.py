@@ -1274,6 +1274,36 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql, [list(indicator_ids)] + params + log_params) or []
 
+    def _Retrieve_method_pipeline(self, value, pg_session_C):
+        '''Return (id, name, version) of the method pipeline (observation_utility.method_pipeline) named value
+        (case insensitive), or None.'''
+
+        sql = 'SELECT id, name, version FROM observation_utility.method_pipeline WHERE LOWER(name) = LOWER(%s);'
+
+        return pg_session_C._Execute_search_single_sql(sql, (value,))
+
+    def _Retrieve_edna_asv_for_scope(self, scope_D, method_pipeline_id, pg_session_C, observation_logs=None):
+        '''Return the eDNA ASV abundances of one method pipeline (e.g. ai4sh-16s, ai4sh-its) for the samples in
+        scope, optionally restricted to observation logs (names or tags). Only ASVs present in a sample are stored,
+        so the result is sparse.
+
+        One row per (observation, ASV): (observation_id, sample_id, observation_log_tag, asv_key, lineage,
+        rel_abundance, read_count, raw_read_count).
+        '''
+        scope_sql, params = self._Scope_sql(scope_D)
+
+        log_sql, log_params = self._Observation_log_sql(observation_logs)
+
+        sql = 'SELECT OO.id, OO.sample_id, OOL.tag, OEA.asv_key, OEA.lineage, OEAA.rel_abundance, OEAA.read_count, \
+                OEAA.raw_read_count \
+            FROM observation.edna_asv_abundance AS OEAA \
+            INNER JOIN observation.edna_asv AS OEA ON OEA.id = OEAA.edna_asv_id \
+            INNER JOIN observation.observation AS OO ON OO.id = OEAA.observation_id \
+            INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
+            WHERE OEA.method_pipeline_id = %%s AND OO.sample_id IN (%s)%s;' % (scope_sql, log_sql)
+
+        return pg_session_C._Execute_search_all_sql(sql, [int(method_pipeline_id)] + params + log_params) or []
+
     def _Retrieve_sample_measurements(self, sampling_log_id, samples, pg_session_C, indicators=None, provisions=None):
         '''Return all observation measurements of the samples (names or tags) in one sampling log, optionally only
         for the indicators (name or alias) and/or provisions (name, alias or tag) given; empty lists = all.
