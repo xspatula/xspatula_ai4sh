@@ -173,7 +173,7 @@
               "parameter_type": "float",
               "required": false,
               "default_value": 0.06,
-              "hint": "Highest nRMSE (RMSE of the linear fit on all pours / depth of one pour) for a short test; 0 = short tests get no BEST fit",
+              "hint": "Highest nRMSE for a short test: RMSE of the linear fit on the last steady_points points (all pours for a short test) / depth of one pour; 0 = short tests get no BEST fit",
               "schema_table": {
                 "schema": "observation",
                 "table": "infiltration_beerkan",

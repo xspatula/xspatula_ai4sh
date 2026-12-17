@@ -126,8 +126,26 @@ class Process_calculate(Process_select):
 
         dst_log = self._Param('dst_observation_log', 'default')
 
+        dst_provision = self._Param('dst_provision', 'default')
+
+        if dst_provision in ('', 'default'):
+            dst_provision = '%s xspatula' % settings_D['variant']
+
         if dst_log in ('', 'default'):
-            dst_log = '%s@%s' % (sampling_log[1], self._Param('dst_provision', '%s xspatula' % settings_D['variant']))
+            dst_log = '%s@%s' % (sampling_log[1], dst_provision)
+
+        # The results can only be inserted under a registered provision (utility provision + provision_indicator)
+        if '@' not in dst_log:
+
+            print('    ❌ ERROR: dst_observation_log <%s> must be {sampling log}@{provision}' % dst_log)
+
+            return
+
+        if not self._Find_one('observation_utility', 'provision', dst_log.split('@', 1)[1]):
+
+            print('    ❌ ERROR: register the provision (provision.xlsx, provision_indicator.xlsx) before calculating')
+
+            return
 
         rows, sidecar_L, plot_L = [], [], []
 
