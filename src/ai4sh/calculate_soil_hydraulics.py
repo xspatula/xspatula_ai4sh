@@ -116,9 +116,12 @@ class Soil_water_capacity_mixin:
 
         labels = self._Test_labels(tests)
 
-        for test, label in zip(tests, labels):
+        for i, (test, label) in enumerate(zip(tests, labels)):
 
-            row_D, side_D, curves, infil = self._Swc_one_test(test, label, texture_D, settings_D, mc_D, stored_D)
+            # Own random stream per test (seed + test index): reproducible, uncorrelated between tests
+            mc_test_D = dict(mc_D, seed=int(mc_D['seed']) + i)
+
+            row_D, side_D, curves, infil = self._Swc_one_test(test, label, texture_D, settings_D, mc_test_D, stored_D)
 
             rows.append(row_D)
 
@@ -304,7 +307,7 @@ class Soil_water_capacity_mixin:
 
         row_D['mc_n_ok'] = mc_R['n_ok']
 
-        side_D['monte_carlo'] = {'runs': mc_R['runs'], 'n_ok': mc_R['n_ok'], 'sigma': mc_R['sigma']}
+        side_D['monte_carlo'] = {'runs': mc_R['runs'], 'n_ok': mc_R['n_ok'], 'seed': mc_D['seed'], 'sigma': mc_R['sigma']}
 
         if mc_R['n_ok'] < 0.8 * mc_R['runs']:
             side_D['flags'].append('Monte Carlo: only %d of %d runs gave a BEST fit' % (mc_R['n_ok'], mc_R['runs']))
@@ -512,7 +515,7 @@ class Soil_water_capacity_mixin:
                 rel = (df['best_%s' % short] / df['db_%s' % short] - 1.0).abs()
 
                 if rel.notna().any():
-                    dev.append('%s %.1f %%' % (short, 100.0 * rel.max()))
+                    dev.append('%s %.3g %%' % (short, 100.0 * rel.max()))
 
         if dev:
             print('    Max deviation from stored BEST values: %s' % ', '.join(dev))

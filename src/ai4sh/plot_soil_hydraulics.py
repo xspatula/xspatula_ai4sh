@@ -9,13 +9,14 @@ plot_type (array; empty = all):
 - ksat_histogram     frequency of BEST Ksat (m/day), bars stacked by sample
 - ksat_ptf           BEST Ksat vs euptfv2 Ksat with 5-95 % bars, 1:1 line
 - retention          log10|h| (m) vs water content, BEST curves with the Monte Carlo band, field capacity (blue) and
-                     wilting point (red) lines; optional euptfv2 curves (ptf_curves, dashed)
+                     wilting point (red) lines; optional euptfv2 curves (ptf_curves, dotted)
 - fc_wp_ptf          theta at field capacity (circles) and wilting point (squares), BEST vs euptfv2
 - paw                plant available water per test, BEST (solid) vs euptfv2 AWC (hatched), 5-95 % bars
 
 Every sample (test) has its own colour from the matplotlib colormap (parameter colormap, default jet), the same in
 all plots. sample_legend: first (default; legend beside the first plot), all, or none. Tests with status uncertain
-(short Beerkan tests) are drawn hollow when mark_uncertain is true.
+(short Beerkan tests) are drawn hollow when mark_uncertain is true; tests without a BEST fit (status partial/failed)
+are drawn as crosses with a dotted two-term line and marked † in the legend.
 
 Created on 17 Dec 2026
 
@@ -145,8 +146,10 @@ class Plot_soil_hydraulics_mixin:
 
         uncertain_D = dict(zip(df['label'], (df['status'] == 'uncertain') & mark_uncertain))
 
+        no_fit_D = dict(zip(df['label'], df['status'].isin(['partial', 'failed'])))
+
         self.swc_D = {'df': df, 'curves': curves, 'infil': infil, 'sidecar': sidecar_D, 'name': name,
-                      'colors': Sample_colors(list(df['label']), colormap), 'uncertain': uncertain_D,
+                      'colors': Sample_colors(list(df['label']), colormap), 'uncertain': uncertain_D, 'no_fit': no_fit_D,
                       'show': self._Swc_bool('show', True), 'save': self._Swc_bool('save', True),
                       'plot_dir': os.path.join(root, 'plot')}
 
@@ -217,11 +220,20 @@ class Plot_soil_hydraulics_mixin:
 
             hollow = self.swc_D['uncertain'].get(label, False)
 
-            handles.append(Line2D([], [], marker='o', ls='', ms=7, markeredgecolor=color, markeredgewidth=1.5,
-                                  markerfacecolor='none' if hollow else color,
-                                  label='%s%s' % (label, ' *' if hollow else '')))
+            no_fit = self.swc_D['no_fit'].get(label, False)
+
+            handles.append(Line2D([], [], marker='x' if no_fit else 'o', ls='', ms=7, markeredgecolor=color,
+                                  markeredgewidth=1.5, markerfacecolor='none' if hollow else color,
+                                  label='%s%s' % (label, ' †' if no_fit else ' *' if hollow else '')))
 
         return handles
+
+    def _Swc_legend_title(self):
+
+        notes = (['* short test'] if any(self.swc_D['uncertain'].values()) else []) + \
+                (['† no BEST fit'] if any(self.swc_D['no_fit'].values()) else [])
+
+        return 'sample' + (' (%s)' % ', '.join(notes) if notes else '')
 
     def _Swc_add_sample_legend(self, ax):
         '''Sample legend outside the right edge of ax (keeps an existing legend).'''
@@ -231,7 +243,7 @@ class Plot_soil_hydraulics_mixin:
         if old is not None:
             ax.add_artist(old)
 
-        title = 'sample' + (' (* short test)' if any(self.swc_D['uncertain'].values()) else '')
+        title = self._Swc_legend_title()
 
         ax.legend(handles=self._Swc_sample_handles(), loc='upper left', bbox_to_anchor=(1.02, 1.0), frameon=False,
                   fontsize=7, title=title, title_fontsize=8, ncol=1 if len(self.swc_D['colors']) <= 25 else 2)
@@ -274,6 +286,12 @@ class Plot_soil_hydraulics_mixin:
 
             hollow = self.swc_D['uncertain'].get(r['label'], False)
 
+            if self.swc_D['no_fit'].get(r['label'], False):
+
+                ax.scatter(r[x], r[y], s=size, marker='x', c=[color], linewidths=2.0, zorder=3)
+
+                continue
+
             ax.scatter(r[x], r[y], s=size, marker=marker, edgecolors=[color], linewidths=1.5,
                        facecolors='none' if hollow else [color[:3] + (0.6,)], zorder=3)
 
@@ -297,7 +315,7 @@ class Plot_soil_hydraulics_mixin:
 
         fig = plt.figure(figsize=(max(1.5, width), 0.24 * rows + 0.5))
 
-        title = 'sample' + (' (* short test)' if any(self.swc_D['uncertain'].values()) else '')
+        title = self._Swc_legend_title()
 
         fig.legend(handles=self._Swc_sample_handles(labels), loc='center', ncol=ncol, frameon=False, fontsize=8,
                    title=title, title_fontsize=9)
@@ -354,8 +372,14 @@ class Plot_soil_hydraulics_mixin:
 
             hollow = self.swc_D['uncertain'].get(label, False)
 
-            ax.plot(g['t_s'], g['I_mm'] / 10.0, 'o', ms=5, markeredgecolor=color,
-                    markerfacecolor='none' if hollow else color)
+            no_fit = self.swc_D['no_fit'].get(label, False)
+
+            if no_fit:
+                ax.plot(g['t_s'], g['I_mm'] / 10.0, 'x', ms=6, mew=2.0, color=color)
+
+            else:
+                ax.plot(g['t_s'], g['I_mm'] / 10.0, 'o', ms=5, markeredgecolor=color,
+                        markerfacecolor='none' if hollow else color)
 
             r = df[df['label'] == label]
 
@@ -366,7 +390,8 @@ class Plot_soil_hydraulics_mixin:
 
             tt = np.linspace(0, g['t_s'].max() * 1.1, 100)
 
-            ax.plot(tt, (a * np.sqrt(tt) + b * tt) / 10.0, '--' if hollow else '-', color=color, lw=1.5)
+            ax.plot(tt, (a * np.sqrt(tt) + b * tt) / 10.0, ':' if no_fit else '--' if hollow else '-', color=color,
+                    lw=1.5)
 
         ax.set_xlim(left=0)
 
@@ -497,7 +522,9 @@ class Plot_soil_hydraulics_mixin:
 
         ax.set_ylim(-2, 3)
 
-        ax.set_xlim(0, 0.6)
+        theta_max = curves[[c for c in ('theta', 'theta_p95') if c in curves]].max().max()
+
+        ax.set_xlim(0, max(0.6, math.ceil(theta_max * 10.0) / 10.0))
 
         ax.set_xlabel('Water content [m$^3$ m$^{-3}$]', fontweight='bold')
 

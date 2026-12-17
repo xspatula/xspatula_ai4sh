@@ -5,8 +5,9 @@ Geosci. Model Dev. 14: 151-175, https://doi.org/10.5194/gmd-14-151-2021), applie
 
 Install (one time):
     brew install r
-    Rscript -e 'install.packages(c("remotes","ranger","glue","Rdpack","data.table")); \
+    Rscript -e 'install.packages(c("remotes","ranger","glue","Rdpack","data.table"), repos="https://cloud.r-project.org"); \
                 remotes::install_github("tkdweber/euptf2")'
+    (Linux: apt install r-base r-base-dev build-essential; Windows: R + matching Rtools, Rscript on PATH)
 A package library outside the default R library is passed with the process parameter r_library (or the
 environment variable EUPTF2_LIB); default ~/Library/R/library when it exists.
 
@@ -40,7 +41,8 @@ SUPPORT_PREDICTORS = ['OC', 'BD', 'CACO3', 'PH_H2O', 'CEC']
 TARGETS = ['THS', 'FC', 'WP', 'AWC', 'KS', 'VG']
 
 INSTALL_HINT = ("install R and euptf2: brew install r; Rscript -e 'install.packages(c(\"remotes\",\"ranger\",\"glue\","
-                "\"Rdpack\",\"data.table\")); remotes::install_github(\"tkdweber/euptf2\")'")
+                "\"Rdpack\",\"data.table\"), repos=\"https://cloud.r-project.org\"); "
+                "remotes::install_github(\"tkdweber/euptf2\")'")
 
 
 def _R_library(r_library=''):

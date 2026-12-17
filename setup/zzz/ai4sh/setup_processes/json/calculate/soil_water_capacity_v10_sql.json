@@ -260,7 +260,7 @@
               "parameter_type": "integer",
               "required": false,
               "default_value": 42,
-              "hint": "Random seed of the Monte Carlo (reproducible results)",
+              "hint": "Random seed of the Monte Carlo; test i uses seed + i (reproducible, independent draws per test)",
               "schema_table": {
                 "schema": "observation",
                 "table": "infiltration_beerkan",

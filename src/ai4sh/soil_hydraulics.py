@@ -2,7 +2,7 @@
 Soil hydraulics - soil water capacity from BEST (Beerkan) results with Monte Carlo uncertainty, and the texture
 conversion needed by the euptfv2 pedotransfer functions.
 
-Pure calculation (numpy, no database). The process soil_water_capacity (src/ai4sh/calculate.py) reads the raw
+Pure calculation (numpy, no database). The process soil_water_capacity (src/ai4sh/calculate_soil_hydraulics.py) reads the raw
 Beerkan tests and texture from the database and calls these functions; euptfv2 is applied in src/ai4sh/euptf.py.
 
 Monte Carlo: every test is re-run N times through best_infiltration.Run_best with perturbed inputs (normal errors):

@@ -62,7 +62,7 @@
               "parameter_type": "boolean",
               "required": false,
               "default_value": false,
-              "hint": "retention: also draw the euptfv2 retention curves (dashed)"
+              "hint": "retention: also draw the euptfv2 retention curves (dotted)"
             },
             {
               "parameter": "ksat_bin_width",

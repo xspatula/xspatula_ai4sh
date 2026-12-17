@@ -13,6 +13,8 @@ References
   BEST-slope: Lassabatere et al. (2006) as above.
 - Haverkamp R, Ross PJ, Smettem KRJ, Parlange JY (1994). Three-dimensional analysis of infiltration from the disc
   infiltrometer. Water Resour. Res. 30: 2931-2935.
+- van Genuchten MTh (1980). A closed-form equation for predicting the hydraulic conductivity of unsaturated
+  soils. Soil Sci. Soc. Am. J. 44: 892-898.
 
 Infiltration suction and depths come from Philip's two-term equation I = a*sqrt(t) + b*t (a, b >= 0) fitted to
 all points through the origin: suction = a, gravity rate = b, depth at t = I(t).
