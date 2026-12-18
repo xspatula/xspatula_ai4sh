@@ -502,12 +502,18 @@ class Correlate_features_mixin:
 
             mask, _ = Holdout_test_mask(target_df.reset_index(), test_size)
 
+            # The test samples are stored in the json: Holdout_test_mask ranks the hashes of the samples passed in,
+            # so a later data set with another sample set gets another split - Part 2 must reuse these ids
+            test_ids = [int(i) for i in target_df.index[mask]]
+
             target_df = target_df.loc[~mask]
 
             holdout_txt = 'holdout %.0f%%' % (100 * test_size)
 
         else:
             holdout_txt = 'no holdout'
+
+            test_ids = []
 
         # ---- features ----
         loaded = self._Cf_load('feature_root_fp', 'feature_dataframe')
@@ -558,6 +564,17 @@ class Correlate_features_mixin:
             features = self._Cf_columns(f_df, getattr(p, 'feature_array', ''))
 
             features = [c for c in features if c not in targets]
+
+            # exclude_feature_array: names or glob patterns never correlated (e.g. covered by another run)
+            excluded = self._Parse_chemometrics_array(getattr(p, 'exclude_feature_array', ''))
+
+            if excluded:
+
+                n_before = len(features)
+
+                features = [c for c in features if not any(fnmatchcase(str(c), pat) for pat in excluded)]
+
+                print('    Excluded by exclude_feature_array: %d features' % (n_before - len(features)))
 
             if not features:
 
@@ -704,11 +721,18 @@ class Correlate_features_mixin:
             Dump_json(os.path.join(out_dir, '%s.json' % output_name), {
                 'process': 'correlate_features',
                 'target': t_stem, 'feature': f_stem, 'targets': targets,
+                'feature_root_fp': str(self._Cf_param('feature_root_fp', '')),
+                'feature_dataframe': str(self._Cf_param('feature_dataframe', 'raw')),
+                'feature_role': 'edna_asv' if is_taxa else f_companion_D.get('role', 'indicator'),
+                'method_pipeline': f_companion_D.get('method_pipeline', '') if is_taxa else '',
                 'methods': methods, 'primary_method': primary, 'taxon_rank': rank,
                 'abundance': self._Cf_param('abundance', 'rel_abundance') if is_taxa else '',
                 'min_prevalence': float(self._Cf_param('min_prevalence', 0.2)) if is_taxa else None,
                 'test_size': test_size, 'min_n': min_n, 'alpha': alpha, 'fdr': fdr, 'top_n': top_n,
                 'positive_correlations_first': positive_first, 'positive_only': positive_only,
+                'holdout': {'rule': 'Holdout_test_mask on the target samples (rows with any target value)',
+                            'n_target_samples': len(target_df) + len(test_ids), 'n_test': len(test_ids),
+                            'test_sample_ids': test_ids},
                 'info': info_D, 'selected': selected_D}, verbose=self.verbose)
 
             if self.verbose >= 1:

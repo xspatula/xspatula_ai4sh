@@ -58,6 +58,13 @@
               "hint": "Feature columns of an indicator selection (names or glob patterns); empty = all numeric non-key columns; not used for eDNA taxa"
             },
             {
+              "parameter": "exclude_feature_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Feature columns (names or glob patterns) never correlated, e.g. features covered by another run; not used for eDNA taxa"
+            },
+            {
               "parameter": "taxon_rank",
               "parameter_type": "text",
               "required": false,
@@ -76,7 +83,7 @@
               "parameter_type": "float",
               "required": false,
               "default_value": 0.2,
-              "hint": "eDNA taxa only: a taxon is tested when present in at least this fraction of the eDNA samples"
+              "hint": "eDNA taxa only: a taxon is tested when present in at least this fraction of the eDNA samples that also have a target value and are not in the holdout"
             },
             {
               "parameter": "clr_pseudocount",

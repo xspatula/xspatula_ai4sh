@@ -1,0 +1,19 @@
+{
+  "process": [
+    {
+      "process": "select_correlated",
+      "parameters": {
+        "correlation_root_fp": "./project_digit_soil/data/correlation",
+        "select_group_array": [
+          "enzyme_covariates"
+        ],
+        "select_n_best": 0,
+        "only_positives": false,
+        "select_specific_array": "",
+        "target_array": "",
+        "output_root_fp": "./project_digit_soil/data/selection",
+        "output_name": "enzyme_covariates_selected"
+      }
+    }
+  ]
+}

@@ -1274,6 +1274,88 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql, [list(indicator_ids)] + params + log_params) or []
 
+    def _Retrieve_presence_for_scope(self, scope_D, kind, pg_session_C, missing_codes=()):
+        '''Return which data each sample in scope has, one row per distinct (sample, indicator, provision):
+        (sample_id, indicator_name, indicator_alias, provision_tag, provision_name, provision_alias, provider_name,
+        provider_alias, analysis_method_name). Used by search_covariates; filtering is done by the caller.
+
+        kind:
+            measurement     numeric indicators (observation_measurement); values equal to a missing code not counted
+            classification  nominal indicators (observation_classification)
+            spectra         spectra (observation_measurement_array); indicator = 'spectra'
+            edna            eDNA ASV abundances (edna_asv_abundance); indicator = 'edna', provision = method pipeline
+        '''
+        scope_sql, params = self._Scope_sql(scope_D)
+
+        provision_sql = 'LEFT JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
+            LEFT JOIN observation_utility.provider AS OUPR ON OUPR.id = OUP.provider_id'
+
+        method_sql = 'LEFT JOIN observation_utility.provision_indicator AS OUPI \
+                ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OUI.id \
+            LEFT JOIN observation_utility.analysis_method AS OUAM ON OUAM.id = OUPI.analysis_method_id'
+
+        if kind in ('measurement', 'classification'):
+
+            table = 'observation_measurement' if kind == 'measurement' else 'observation_classification'
+
+            sql = 'SELECT DISTINCT OO.sample_id, OUI.name, OUI.alias, OUP.tag, OUP.name, OUP.alias, OUPR.name, \
+                    OUPR.alias, OUAM.name \
+                FROM observation.%s AS OOM \
+                INNER JOIN observation.observation AS OO ON OOM.observation_id = OO.id \
+                INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
+                INNER JOIN observation_utility.indicator AS OUI ON OOM.indicator_id = OUI.id \
+                %s %s \
+                WHERE OO.sample_id IN (%s)' % (table, provision_sql, method_sql, scope_sql)
+
+            if kind == 'measurement':
+
+                sql += ' AND OOM.value IS NOT NULL AND NOT OOM.value = ANY(%s)'
+
+                params = params + [list(missing_codes) or [-9999.0]]
+
+        elif kind == 'spectra':
+
+            sql = 'SELECT DISTINCT OO.sample_id, \'spectra\', \'spectra\', OUP.tag, OUP.name, OUP.alias, OUPR.name, \
+                    OUPR.alias, NULL \
+                FROM observation.observation_measurement_array AS OOMA \
+                INNER JOIN observation.observation AS OO ON OOMA.observation_id = OO.id \
+                INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
+                %s \
+                WHERE OO.sample_id IN (%s)' % (provision_sql, scope_sql)
+
+        elif kind == 'edna':
+
+            sql = 'SELECT DISTINCT OO.sample_id, \'edna\', \'edna\', OUMP.name, OUMP.name, OUMP.name, OUPR.name, \
+                    OUPR.alias, NULL \
+                FROM observation.edna_asv_abundance AS OEAA \
+                INNER JOIN observation.edna_asv AS OEA ON OEA.id = OEAA.edna_asv_id \
+                INNER JOIN observation_utility.method_pipeline AS OUMP ON OUMP.id = OEA.method_pipeline_id \
+                INNER JOIN observation.observation AS OO ON OO.id = OEAA.observation_id \
+                INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
+                %s \
+                WHERE OO.sample_id IN (%s)' % (provision_sql, scope_sql)
+
+        else:
+            raise ValueError('Unknown presence kind: %s' % kind)
+
+        return pg_session_C._Execute_search_all_sql(sql + ';', params) or []
+
+    def _Retrieve_values_for_scope(self, scope_D, pg_session_C, missing_codes=()):
+        '''Return (sample_id, indicator_name, indicator_alias, provision_tag, value) of every numeric measurement of
+        the samples in scope; values equal to a missing code are left out. Used by search_covariates (save_values).'''
+
+        scope_sql, params = self._Scope_sql(scope_D)
+
+        sql = 'SELECT OO.sample_id, OUI.name, OUI.alias, OUP.tag, OOM.value \
+            FROM observation.observation_measurement AS OOM \
+            INNER JOIN observation.observation AS OO ON OOM.observation_id = OO.id \
+            INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
+            INNER JOIN observation_utility.indicator AS OUI ON OOM.indicator_id = OUI.id \
+            LEFT JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
+            WHERE OO.sample_id IN (%s) AND OOM.value IS NOT NULL AND NOT OOM.value = ANY(%%s);' % scope_sql
+
+        return pg_session_C._Execute_search_all_sql(sql, params + [list(missing_codes) or [-9999.0]]) or []
+
     def _Retrieve_method_pipeline(self, value, pg_session_C):
         '''Return (id, name, version) of the method pipeline (observation_utility.method_pipeline) named value
         (case insensitive), or None.'''

@@ -1,0 +1,24 @@
+{
+  "process": [
+    {
+      "process": "select_correlated",
+      "parameters": {
+        "correlation_root_fp": "./project_digit_soil/data/correlation",
+        "select_group_array": [
+          "enzyme_prokaryotes_diversity",
+          "enzyme_fungi_diversity",
+          "enzyme_prokaryotes_function",
+          "enzyme_fungi_function",
+          "enzyme_prokaryotes_asv",
+          "enzyme_fungi_asv"
+        ],
+        "select_n_best": 0,
+        "only_positives": true,
+        "select_specific_array": "",
+        "target_array": "",
+        "output_root_fp": "./project_digit_soil/data/selection",
+        "output_name": "enzyme_edna_selected"
+      }
+    }
+  ]
+}

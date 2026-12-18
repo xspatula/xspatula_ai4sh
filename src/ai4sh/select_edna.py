@@ -7,7 +7,7 @@ Long (sparse) format, one row per (observation, ASV) actually recorded:
     observation_id, sample_id, sample_name, sampling_log_tag, observation_log_tag, asv_key, lineage,
     rel_abundance, read_count, raw_read_count
 
-A wide sample x ASV table would have one column per ASV (about 100 000 for prokaryotes) and be almost all zeros;
+A wide sample x ASV table would have one column per ASV (tens of thousands or more) and be almost all zeros;
 the long table holds only the recorded abundances. Aggregation to a taxon rank, the prevalence filter, clr and the
 mean over replicate observations of a sample are done by the process that reads it (correlate_features), so one
 selection serves every rank and filter.

@@ -1,0 +1,39 @@
+{
+  "process": [
+    {
+      "process": "correlate_features",
+      "parameters": {
+        "target_root_fp": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh",
+        "target_dataframe": "bob_enzymes_good",
+        "target_array": "",
+        "feature_root_fp": "./project_digit_soil/data/search",
+        "feature_dataframe": "enzyme_covariates_values",
+        "feature_array": "",
+        "exclude_feature_array": [
+          "prokaryotes *",
+          "fungi alpha *",
+          "*fungi function@*",
+          "*fungal function@*"
+        ],
+        "spearman": true,
+        "pearson": true,
+        "test_size": 0.2,
+        "min_n": 10,
+        "alpha": 0.05,
+        "fdr": "bh",
+        "report": "top",
+        "top_n": 10,
+        "positive_correlations_first": false,
+        "positive_only": false,
+        "output_root_fp": "./project_digit_soil/data/correlation",
+        "output_name": "enzyme_covariates",
+        "show": true,
+        "save": true,
+        "plot_format": [
+          "png",
+          "pdf"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "process": [
+    {
+      "process": "search_covariates",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "min_profile": 0,
+        "max_profile": 100,
+        "target_source": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh/bob_enzymes_good.parquet",
+        "target_array": [
+          "leu activity rate",
+          "gla activity rate",
+          "gls activity rate",
+          "pho activity rate",
+          "xyl activity rate"
+        ],
+        "kind_array": "",
+        "provider_array": "",
+        "provision_array": "",
+        "analysis_method_array": "",
+        "indicator_array": "",
+        "exclude_indicator_array": [
+          "leu activity rate",
+          "gla activity rate",
+          "gls activity rate",
+          "pho activity rate",
+          "xyl activity rate"
+        ],
+        "feature_level": "provision",
+        "match_level": "sample",
+        "min_samples": 30,
+        "holdout_source": "./project_digit_soil/data/correlation/enzyme_fungi_asv.json",
+        "save_values": true,
+        "output_root_fp": "./project_digit_soil/data",
+        "output_name": "enzyme_covariates",
+        "covariate_array": "",
+        "required_array": ""
+      }
+    }
+  ]
+}

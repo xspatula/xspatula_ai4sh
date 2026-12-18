@@ -1,0 +1,79 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "select_data",
+        "process": "select_correlated",
+        "min_user_stratum": 1,
+        "title": "Select correlated features",
+        "label": "Select features from correlate_features outputs (all significant, n best per group, only positives, or a specific list) and print them as a covariate_array for search_covariates; eDNA taxa groups become edna@{pipeline}."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "correlation_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data/correlation",
+              "hint": "Directory (relative to the project root) with the correlate_features outputs ({name}.csv + {name}.json)"
+            },
+            {
+              "parameter": "select_group_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "correlate_features output names to select from, each one group (e.g. enzyme_fungi_diversity); empty = all outputs in correlation_root_fp"
+            },
+            {
+              "parameter": "select_n_best",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 0,
+              "hint": "Maximum number of features per group and target, from the significant ones; 0 = all significant"
+            },
+            {
+              "parameter": "only_positives",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Only significant features with a positive correlation (ranked by r); false = both signs (ranked by |r|)"
+            },
+            {
+              "parameter": "select_specific_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Exactly these features (feature or label), significant or not; overrides select_n_best and only_positives"
+            },
+            {
+              "parameter": "target_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Targets to select for; empty = all targets in the groups"
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Directory (relative to the project root) for {output_name}.json; empty = {correlation_root_fp}/selection"
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "selected",
+              "hint": "Output stem"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

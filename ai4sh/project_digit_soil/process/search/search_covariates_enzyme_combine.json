@@ -1,0 +1,77 @@
+{
+  "process": [
+    {
+      "process": "search_covariates",
+      "overwrite": false,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "min_profile": 0,
+        "max_profile": 100,
+        "target_source": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh/bob_enzymes_good.parquet",
+        "target_array": [
+          "leu activity rate",
+          "gla activity rate",
+          "gls activity rate",
+          "pho activity rate",
+          "xyl activity rate"
+        ],
+        "kind_array": "",
+        "provider_array": "",
+        "provision_array": "",
+        "analysis_method_array": "",
+        "indicator_array": "",
+        "exclude_indicator_array": [
+          "leu activity rate",
+          "gla activity rate",
+          "gls activity rate",
+          "pho activity rate",
+          "xyl activity rate"
+        ],
+        "feature_level": "provision",
+        "match_level": "sample",
+        "min_samples": 30,
+        "holdout_source": "./project_digit_soil/data/correlation/enzyme_fungi_asv.json",
+        "output_root_fp": "./project_digit_soil/data",
+        "output_name": "enzyme_covariates",
+       "covariate_array": [
+  "prokaryotes functional prediction chemoheterotrophy",
+  "fungi functional prediction ectomycorrhizal fungi",
+  "edna@ai4sh-its",
+  "edna@ai4sh-16s",
+  "prokaryotes alpha dominance",
+  "fungi alpha pielou evenness",
+  "fungi alpha shannon diversity",
+  "fungi alpha simpson diversity",
+  "fungi alpha chao1 estimated richness",
+  "fungi alpha observed richness",
+  "fungi functional prediction fungal saprotrophs",
+  "fungi functional prediction arbuscular mycorrhizal fungi",
+  "c-microbial@ubiometer-classic",
+  "bacteria(%)@ubiometer-classic",
+  "fungi(%)@ubiometer-classic",
+  "fine silt@ai4sh-agrolab",
+  "fine sand@ai4sh-agrolab",
+  "ph-water@ai4sh-agrolab",
+  "ca2+@ai4sh-agrolab",
+  "water content@soil-cylinder",
+  "ec@ai4sh-agrolab",
+  "clay@ai4sh-agrolab",
+  "p-ext@ai4sh-agrolab",
+  "c-org@ai4sh-agrolab",
+  "n-tot@ai4sh-agrolab",
+  "coarse sand@ai4sh-agrolab",
+  "mg2+@ai4sh-agrolab",
+  "coarse silt@ai4sh-agrolab",
+  "k+@ai4sh-agrolab",
+  "na+@ai4sh-agrolab"
+],
+        "required_array": [
+          "edna@ai4sh-16s",
+          "edna@ai4sh-its"
+        ]
+      }
+    }
+  ]
+}
