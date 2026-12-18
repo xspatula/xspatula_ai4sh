@@ -171,7 +171,8 @@ OBSERVATION_KEY_COLUMNS = ['observation_id', 'sample_id', 'sample_name', 'datase
 # Prefix of the per indicator flag column: True where the value replaces a recording below the detection limit
 BELOW_DL_PREFIX = 'below_dl__'
 
-# Prefix of the per indicator flag column: True where a negative recording was stored as its absolute value
+# Prefix of the per indicator flag column: True where a value is uncertain (imported as ?value, or a negative recording
+# stored as its absolute value)
 UNCERTAIN_PREFIX = 'uncertain__'
 
 
@@ -1936,7 +1937,7 @@ class Process_select(Select_edna_mixin, Search_covariates_mixin, Select_correlat
         n_uncertain = {c: int(df[UNCERTAIN_PREFIX + c].sum()) for c in indicator_cols}
 
         if any(n_uncertain.values()):
-            print('    Uncertain (negative recording stored as absolute): %s' % ', '.join(
+            print('    Uncertain (?value, or negative recording stored as absolute): %s' % ', '.join(
                 '%s %d' % kv for kv in n_uncertain.items() if kv[1]))
 
     # ------------------------------------------------------------------

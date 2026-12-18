@@ -1459,7 +1459,7 @@ class Process_plot(Plot_soil_hydraulics_mixin, Correlate_features_mixin, Get_sch
 
     def _Scatter_group(self, ax, x, y, censored, uncertain, color, marker):
         '''Draw one group: filled markers; hollow (same colour) where a value replaces a below-detection-limit
-        recording (censored), hollow with a dashed edge where a value is uncertain (negative recording stored as
+        recording (censored), hollow with a dashed edge where a value is uncertain (?value, or negative recording stored as
         absolute). The masks are already off when marking is not wanted. A thin surface ring separates overlapping
         filled markers.'''
 
@@ -1498,7 +1498,7 @@ class Process_plot(Plot_soil_hydraulics_mixin, Correlate_features_mixin, Get_sch
         group with a bias shows as a shifted cloud. plot_type strip: one panel per indicator, the values per group
         (jittered) with the group median as a bar. observation_log_array restricts the observations, e.g. to one
         site, so that a site effect is not read as an instrument bias. mark_below_dl draws values that replace a
-        below-detection-limit recording as hollow markers, mark_uncertain draws uncertain values (negative recordings
+        below-detection-limit recording as hollow markers, mark_uncertain draws uncertain values (?value, or negative recordings
         stored as absolute) hollow with a dashed edge. mean_detected draws, where below-detection-limit values are
         in the data, the mean of the detected values (not below DL) as a dashed line: strip per group, beside the
         median of all values; indicator_scatter one line per axis over all groups. log_scale uses log axes (values

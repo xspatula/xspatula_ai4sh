@@ -155,7 +155,7 @@
               "parameter_type": "boolean",
               "required": false,
               "default_value": true,
-              "hint": "True leaves out uncertain covariate values (negative recordings stored as absolute): they count as absent and are not in the values"
+              "hint": "True leaves out uncertain covariate values (imported as ?value, or negative recordings stored as absolute values): they count as absent and are not in the values"
             },
             {
               "parameter": "feature_level",
