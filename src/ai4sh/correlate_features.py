@@ -25,11 +25,15 @@ pearson) < alpha.
 
 report:
 - matrix  heatmap targets x features (r, * where q < alpha), all pairs listed; for few features (indexes)
-- top     per target the top_n significant features by |r| as bars (0 = all significant); for taxa
+- top     per target the top_n significant features by |r| as bars (0 = all significant); for taxa.
+          positive_correlations_first ranks by signed r instead: highest positive first, the most negative last
+          (negative ones then only enter the top_n when there are fewer significant positive ones).
+          positive_only never ranks or selects a negative correlation (it stays in the csv, significant but unranked)
 - auto    matrix up to MATRIX_MAX_FEATURES features, else top
 
 Output (save true) in output_root_fp: {output_name}.csv (every tested pair: r, p, q, n per method, significant,
-rank), {output_name}.json (parameters and the selected features per target, for later modelling) and the PNG.
+rank), {output_name}.json (parameters and the selected features per target, for later modelling) and the plot as
+{output_name}.png/.pdf/.svg (plot_format, one or several; default png; pdf and svg are vector).
 
 Created on 17 Dec 2026
 
@@ -73,6 +77,9 @@ SKIP_COLS = ('sample_id', 'sample_name', 'campaign_tag', 'sampling_log_tag', 'ca
 FLAG_PREFIXES = ('below_dl__', 'uncertain__', 'class_')
 
 MATRIX_MAX_FEATURES = 40
+
+# File formats of the saved plot (plot_format)
+PLOT_FORMATS = ('png', 'pdf', 'svg')
 
 DEFAULT_COLORMAP = 'Spectral'
 
@@ -463,6 +470,10 @@ class Correlate_features_mixin:
 
         top_n = int(self._Cf_param('top_n', 10))
 
+        positive_first = self._Cf_bool('positive_correlations_first', False)
+
+        positive_only = self._Cf_bool('positive_only', False)
+
         test_size = float(self._Cf_param('test_size', 0.2) or 0)
 
         show, save = self._Cf_bool('show', True), self._Cf_bool('save', False)
@@ -605,7 +616,9 @@ class Correlate_features_mixin:
 
         res['significant'] = res['q_%s' % primary] < alpha
 
-        res['abs_r'] = res['r_%s' % primary].abs()
+        # Ranking key: |r| (strongest first, either sign), or with positive_correlations_first the signed r
+        # (highest positive first, through no correlation, to the most negative last)
+        res['abs_r'] = res['r_%s' % primary] if positive_first else res['r_%s' % primary].abs()
 
         res = res[res['n_%s' % primary].fillna(0) >= min_n]
 
@@ -618,6 +631,10 @@ class Correlate_features_mixin:
         for target in targets:
 
             sig = res[(res['target'] == target) & res['significant']]
+
+            # positive_only: negative correlations stay in the csv (significant, but no rank) and are never selected
+            if positive_only:
+                sig = sig[sig['r_%s' % primary] > 0]
 
             chosen = sig if top_n <= 0 else sig.head(top_n)
 
@@ -654,9 +671,13 @@ class Correlate_features_mixin:
 
             n_rng = sub['n_%s' % primary]
 
-            print('\n    %s: n %s, %d tested, %d significant' % (
+            n_sig = int(sub['significant'].sum())
+
+            n_pos = int((sub['significant'] & (sub['r_%s' % primary] > 0)).sum())
+
+            print('\n    %s: n %s, %d tested, %s' % (
                 target, '%d-%d' % (n_rng.min(), n_rng.max()) if len(sub) else '-', len(sub),
-                int(sub['significant'].sum())))
+                '%d significant positives' % n_pos if positive_only else '%d significant [%d positives]' % (n_sig, n_pos)))
 
             show_df = sub if report == 'matrix' else sub[sub['rank'].notna()]
 
@@ -671,7 +692,8 @@ class Correlate_features_mixin:
             self._Cf_plot_matrix(res, targets, features, label_D, methods, alpha, primary, ann, t_stem, f_stem,
                                  show, save, out_dir, output_name)
         else:
-            self._Cf_plot_top(res, targets, methods, primary, ann, f_stem, show, save, out_dir, output_name)
+            self._Cf_plot_top(res, targets, methods, primary, ann, f_stem, show, save, out_dir, output_name,
+                              positive_only)
 
         if save:
 
@@ -686,6 +708,7 @@ class Correlate_features_mixin:
                 'abundance': self._Cf_param('abundance', 'rel_abundance') if is_taxa else '',
                 'min_prevalence': float(self._Cf_param('min_prevalence', 0.2)) if is_taxa else None,
                 'test_size': test_size, 'min_n': min_n, 'alpha': alpha, 'fdr': fdr, 'top_n': top_n,
+                'positive_correlations_first': positive_first, 'positive_only': positive_only,
                 'info': info_D, 'selected': selected_D}, verbose=self.verbose)
 
             if self.verbose >= 1:
@@ -697,16 +720,34 @@ class Correlate_features_mixin:
 
     # ------------------------------------------------------------------ plots
 
-    def _Cf_finish(self, fig, show, save, out_dir, filename):
+    def _Cf_plot_formats(self):
+        """File formats of the saved plot from plot_format: png, pdf, svg or several (e.g. "png, pdf"); default png.
+        Unknown formats are skipped with a warning."""
+
+        raw = getattr(self.process_S.process.parameters, 'plot_format', '')
+
+        formats = [f.lower().lstrip('.') for f in self._Parse_chemometrics_array(raw)] or ['png']
+
+        unknown = [f for f in formats if f not in PLOT_FORMATS]
+
+        if unknown:
+            print('    ⚠️  Unknown plot_format %s - use %s' % (unknown, ', '.join(PLOT_FORMATS)))
+
+        return [f for f in dict.fromkeys(formats) if f in PLOT_FORMATS] or ['png']
+
+    def _Cf_finish(self, fig, show, save, out_dir, stem):
 
         if save:
 
-            fpn = os.path.join(out_dir, filename)
+            for fmt in self._Cf_plot_formats():
 
-            fig.savefig(fpn, dpi=150, bbox_inches='tight')
+                fpn = os.path.join(out_dir, '%s.%s' % (stem, fmt))
 
-            if self.verbose >= 1:
-                print('    Plot saved: %s' % fpn)
+                # dpi only affects raster output (png); pdf and svg are vector
+                fig.savefig(fpn, dpi=150, bbox_inches='tight')
+
+                if self.verbose >= 1:
+                    print('    Plot saved: %s' % fpn)
 
         if show:
             plt.show()
@@ -784,19 +825,23 @@ class Correlate_features_mixin:
 
         plt.tight_layout()
 
-        self._Cf_finish(fig, show, save, out_dir, '%s.png' % output_name)
+        self._Cf_finish(fig, show, save, out_dir, output_name)
 
-    def _Cf_plot_top(self, res, targets, methods, primary, ann, f_stem, show, save, out_dir, output_name):
+    def _Cf_plot_top(self, res, targets, methods, primary, ann, f_stem, show, save, out_dir, output_name,
+                     positive_only=False):
         '''Per target the selected (ranked) features as horizontal bars of r (primary method); the other method
-        as a black dot.'''
+        as a black dot. Every tested target gets a panel; one without selected features says so.
+
+        Title: (n=x, y significant positives of z tested) with positive_only, else
+        (n=x, y significant [m positives] of z tested).'''
 
         chosen = res[res['rank'].notna()]
 
-        plot_targets = [t for t in targets if (chosen['target'] == t).any()]
+        plot_targets = [t for t in targets if (res['target'] == t).any()]
 
         if not plot_targets:
 
-            print('\n    No significant correlation for any target — nothing to plot')
+            print('\n    No target-feature pair tested — nothing to plot')
 
             return
 
@@ -807,9 +852,41 @@ class Correlate_features_mixin:
 
         other = [m for m in methods if m != primary]
 
+        legend_done = False
+
         for ax, target in zip(axes[:, 0], plot_targets):
 
+            tested = res[res['target'] == target]
+
+            sig = tested[tested['significant']]
+
+            n_pos = int((sig['r_%s' % primary] > 0).sum())
+
+            n = tested['n_%s' % primary]
+
+            n_txt = '%d' % n.min() if n.min() == n.max() else '%d-%d' % (n.min(), n.max())
+
+            if positive_only:
+                count_txt = '%d significant positives' % n_pos
+            else:
+                count_txt = '%d significant [%d positives]' % (len(sig), n_pos)
+
+            ax.set_title('%s (n=%s, %s of %d tested)' % (target, n_txt, count_txt, len(tested)), fontsize=9)
+
+            ax.axvline(0, color='grey', linewidth=0.8)
+
+            ax.set_xlim(-1, 1)
+
             sub = chosen[chosen['target'] == target].sort_values('rank', ascending=False)
+
+            if sub.empty:
+
+                ax.set_yticks([])
+
+                ax.text(0, 0.5, 'no significant %scorrelation' % ('positive ' if positive_only else ''),
+                        transform=ax.get_xaxis_transform(), ha='center', va='center', fontsize=8, color='grey')
+
+                continue
 
             r = sub['r_%s' % primary].values
 
@@ -825,22 +902,14 @@ class Correlate_features_mixin:
 
             ax.set_yticklabels([str(lbl)[:60] for lbl in sub['label']], fontsize=7)
 
-            ax.axvline(0, color='grey', linewidth=0.8)
+            if other and not legend_done:
 
-            ax.set_xlim(-1, 1)
-
-            n = sub['n_%s' % primary]
-
-            ax.set_title('%s (n=%s, %d significant of %d tested)' % (
-                target, '%d' % n.min() if n.min() == n.max() else '%d-%d' % (n.min(), n.max()),
-                int(((res['target'] == target) & res['significant']).sum()), int((res['target'] == target).sum())),
-                fontsize=9)
-
-            if other and ax is axes[0, 0]:
                 ax.legend(fontsize=7, loc='lower right')
+
+                legend_done = True
 
         axes[-1, 0].set_xlabel('%s r — %s\n%s' % (primary, f_stem, ann), fontsize=7)
 
         plt.tight_layout()
 
-        self._Cf_finish(fig, show, save, out_dir, '%s.png' % output_name)
+        self._Cf_finish(fig, show, save, out_dir, output_name)

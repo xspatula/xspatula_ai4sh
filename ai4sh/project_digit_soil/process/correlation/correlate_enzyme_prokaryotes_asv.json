@@ -15,6 +15,10 @@
         "output_root_fp": "./project_digit_soil/data/correlation",
         "show": true,
         "save": true,
+        "plot_format": [
+          "png",
+          "pdf"
+        ],
         "feature_root_fp": "./project_digit_soil/data/edna_asv/ai4sh-16s/ai4sh",
         "feature_dataframe": "asv_prokaryotes_0-100",
         "taxon_rank": "asv",
@@ -23,6 +27,8 @@
         "clr_pseudocount": 0,
         "report": "top",
         "top_n": 10,
+        "positive_correlations_first": true,
+        "positive_only": true,
         "output_name": "enzyme_prokaryotes_asv"
       }
     },
@@ -41,6 +47,10 @@
         "output_root_fp": "./project_digit_soil/data/correlation",
         "show": true,
         "save": true,
+        "plot_format": [
+          "png",
+          "pdf"
+        ],
         "feature_root_fp": "./project_digit_soil/data/edna_asv/ai4sh-16s/ai4sh",
         "feature_dataframe": "asv_prokaryotes_0-100",
         "taxon_rank": "genus",
@@ -49,6 +59,8 @@
         "clr_pseudocount": 0,
         "report": "top",
         "top_n": 10,
+        "positive_correlations_first": true,
+        "positive_only": true,
         "output_name": "enzyme_prokaryotes_genus"
       }
     }

@@ -2,7 +2,7 @@
   "process": [
     {
       "process": "add_process",
-      "overwrite": false,
+      "overwrite": true,
       "parameters": {
         "root_process": "plot",
         "process": "correlate_features",
@@ -135,6 +135,20 @@
               "hint": "Number of significant features per target reported in top mode and listed in the json (0 = all significant)"
             },
             {
+              "parameter": "positive_correlations_first",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "Rank the significant features by signed r (highest positive first, most negative last) instead of by |r|; affects the ranking, top_n selection, plot, csv rank and json selected"
+            },
+            {
+              "parameter": "positive_only",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "Rank and select only positive significant correlations; negative ones stay in the csv (significant, no rank) but never enter top_n, the plot or the json selected"
+            },
+            {
               "parameter": "report",
               "parameter_type": "text",
               "required": false,
@@ -175,6 +189,13 @@
               "required": false,
               "default_value": false,
               "hint": "Save csv (all tested pairs), json (selected features per target) and png"
+            },
+            {
+              "parameter": "plot_format",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "png",
+              "hint": "File format(s) of the saved plot: png, pdf, svg or several (e.g. png, pdf); pdf and svg are vector graphics"
             }
           ]
         }

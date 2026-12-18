@@ -15,6 +15,10 @@
         "output_root_fp": "./project_digit_soil/data/correlation",
         "show": true,
         "save": true,
+        "plot_format": [
+          "png",
+          "pdf"
+        ],
         "feature_root_fp": "./project_digit_soil/data/indicator/ai4sh",
         "feature_dataframe": "edna_indexes_0-100",
         "feature_array": [
