@@ -1,0 +1,53 @@
+{
+  "process": [
+    {
+      "process": "inspect_pandas_dataset",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/search",
+        "parquet_file": "enzyme_covariates_presence.parquet"
+      }
+    },
+    {
+      "process": "inspect_pandas_dataset",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/search",
+        "parquet_file": "enzyme_covariates_values.parquet"
+      }
+    },
+    {
+      "process": "inspect_pandas_dataset",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/search",
+        "parquet_file": "enzyme_covariates__leu-activity-rate_samples.parquet"
+      }
+    },
+    {
+      "process": "inspect_pandas_dataset",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/search",
+        "parquet_file": "enzyme_covariates__gla-activity-rate_samples.parquet"
+      }
+    },
+    {
+      "process": "inspect_pandas_dataset",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/search",
+        "parquet_file": "enzyme_covariates__gls-activity-rate_samples.parquet"
+      }
+    },
+    {
+      "process": "inspect_pandas_dataset",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/search",
+        "parquet_file": "enzyme_covariates__pho-activity-rate_samples.parquet"
+      }
+    },
+    {
+      "process": "inspect_pandas_dataset",
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/search",
+        "parquet_file": "enzyme_covariates__xyl-activity-rate_samples.parquet"
+      }
+    }
+  ]
+}
