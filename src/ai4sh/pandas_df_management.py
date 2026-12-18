@@ -118,6 +118,9 @@ class Process_pandas(Get_schema_table):
 
             parquet_file = os.path.basename(previous_fpn)
 
+        # Title per file, so that several inspected files (one job entry each) are easy to tell apart
+        print('\n##### %s #####' % os.path.basename(parquet_file))
+
         try:
             df, units_D = self._Load_parquet_data(project_root_fp, parquet_file)
         except FileNotFoundError as e:
