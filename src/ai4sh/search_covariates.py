@@ -4,9 +4,10 @@ Select process search_covariates (root select_data): which covariates are availa
 samples have all of them, with a search for the covariates to drop when that is too few.
 
 The database is queried once per data kind (SOURCE_KINDS: measurement, classification, spectra, edna) for the target
-samples; the result is a boolean presence matrix (sample x feature) saved as {output_name}_presence.parquet. Every
-further step works on that matrix, without the database; the matrix is reused while the query parameters are
-unchanged (query_hash in the json).
+samples; the unfiltered rows are saved as {output_name}_presence.parquet and reused while scope, targets, kinds and the
+exclude flags are unchanged (query_hash in {output_name}_presence.json). The provider/provision/method/indicator
+filters and the feature key are applied to these rows, so changing them needs no new query. Every further step works
+on the resulting boolean presence matrix (sample x feature), without the database.
 
 Feature key: {indicator}@{source}, source by feature_level: provision (tag, default), provider (alias or name) or
 indicator (no @, all provisions merged). Spectra are spectra@{provision}, eDNA edna@{method pipeline}. The same
@@ -20,6 +21,9 @@ Two steps, set by covariate_array:
            whose removal gains most samples, never a required one, and the whole path is reported. The final sample
            set is saved as {output_name}__{target}_samples.parquet (sample_id + key columns + is_test), usable as
            sample_source of the select processes.
+
+Below-DL and uncertain covariate values (observation_measurement.below_dl / uncertain) are left out by default
+(exclude_below_dl, exclude_uncertain true): they count as absent and do not enter the values.
 
 Holdout: holdout_source (a correlate_features json) gives the test sample ids (holdout.test_sample_ids); the joint n
 is reported as train/test and the samples parquet flags is_test, so later modelling keeps the same test set.
@@ -216,9 +220,9 @@ class Search_covariates_mixin:
                 ('provider_array', 'provision_array', 'analysis_method_array', 'indicator_array',
                  'exclude_indicator_array')}
 
-    def _Sc_presence(self, scope_D, target_df, kinds, feature_level, filter_D):
-        '''Query the presence rows of every kind for the target samples and filter them.
-        Returns the long presence DataFrame (one row per sample and feature) with the feature key.'''
+    def _Sc_query(self, scope_D, target_df, kinds, exclude_D):
+        '''Query the presence rows of every kind for the target samples, unfiltered (the filters and the feature key
+        are applied by _Sc_filter, so changing them needs no new query).'''
 
         scope_D = dict(scope_D, sample_ids=[int(i) for i in target_df.index])
 
@@ -229,7 +233,7 @@ class Search_covariates_mixin:
         for kind in kinds:
 
             recs = self.pg_ai4sh_C._Retrieve_presence_for_scope(scope_D, kind, self.pg_session_C,
-                                                                 sorted(MISSING_VALUE_CODES))
+                                                                 sorted(MISSING_VALUE_CODES), **exclude_D)
 
             if recs:
 
@@ -243,9 +247,18 @@ class Search_covariates_mixin:
                 print('    %-15s %d sample/feature rows' % (kind, len(recs)))
 
         if not frames:
-            return pd.DataFrame(columns=PRESENCE_COLUMNS + ['kind', 'indicator', 'source', 'feature'])
+            return pd.DataFrame(columns=PRESENCE_COLUMNS + ['kind'])
 
-        df = pd.concat(frames, ignore_index=True)
+        return pd.concat(frames, ignore_index=True)
+
+    def _Sc_filter(self, df, feature_level, filter_D):
+        '''Apply the provider/provision/method/indicator filters to the raw presence rows and add the feature key.
+        Returns the long presence DataFrame (one row per sample and feature).'''
+
+        if df.empty:
+            return df.assign(indicator=[], source=[], feature=[])
+
+        df = df.copy()
 
         lower = lambda col: df[col].fillna('').astype(str).str.lower()
 
@@ -416,13 +429,23 @@ class Search_covariates_mixin:
         # ---- presence matrix (cached while the query is unchanged) ----
         filter_D = self._Sc_filters()
 
+        # below-DL / uncertain covariate values: left out by default (as in the good enzyme selection)
+        exclude_D = {flag: self._Param_bool(flag) if getattr(self.process_S.process.parameters, flag, None)
+                     is not None else True for flag in ('exclude_below_dl', 'exclude_uncertain')}
+
+        # The DB query depends only on scope, targets, kinds and the exclude flags; the filters and the feature key
+        # are applied to the stored rows, so changing them needs no new query
         query_D = {'scope': [scope_D['dataset'][2], (scope_D['campaign'] or [None, None, ''])[2],
                              (scope_D['sampling_log'] or [None, None, ''])[2], scope_D.get('profile'),
                              scope_D['sample_names'], scope_D['sample_filter']],
-                   'targets': sorted(int(i) for i in target_df.index), 'kinds': kinds,
-                   'feature_level': feature_level, 'filters': filter_D, 'match_level': match_level}
+                   'targets': sorted(int(i) for i in target_df.index), 'kinds': kinds, 'match_level': match_level,
+                   'exclude': exclude_D}
 
         query_hash = hashlib.md5(json.dumps(query_D, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+        # the values depend also on the filters and the feature key (they select the columns)
+        values_hash = hashlib.md5(json.dumps([query_hash, filter_D, feature_level], sort_keys=True,
+                                             default=str).encode()).hexdigest()[:12]
 
         presence_fpn, info_fpn = stem + '_presence.parquet', stem + '_presence.json'
 
@@ -435,7 +458,7 @@ class Search_covariates_mixin:
 
         if reuse:
 
-            long_df = pd.read_parquet(presence_fpn)
+            raw_df = pd.read_parquet(presence_fpn)
 
             print('    Presence reused (same query): %s' % presence_fpn)
 
@@ -443,11 +466,13 @@ class Search_covariates_mixin:
 
             print('    Querying %s for %d target samples' % (', '.join(kinds), len(target_df)))
 
-            long_df = self._Sc_presence(scope_D, target_df, kinds, feature_level, filter_D)
+            raw_df = self._Sc_query(scope_D, target_df, kinds, exclude_D)
 
-            long_df.to_parquet(presence_fpn, index=False)
+            raw_df.to_parquet(presence_fpn, index=False)
 
             Dump_json(info_fpn, {'query_hash': query_hash, 'query': query_D}, verbose=self.verbose)
+
+        long_df = self._Sc_filter(raw_df, feature_level, filter_D)
 
         presence = pd.crosstab(long_df['sample_id'], long_df['feature']).astype(bool) if len(long_df) \
             else pd.DataFrame(index=pd.Index([], name='sample_id'))
@@ -503,7 +528,7 @@ class Search_covariates_mixin:
 
             if self._Param_bool('save_values') if getattr(self.process_S.process.parameters, 'save_values', None) \
                     is not None else True:
-                self._Sc_values(scope_D, target_df, long_df, feature_level, kinds, stem, query_hash)
+                self._Sc_values(scope_D, target_df, long_df, feature_level, kinds, stem, values_hash, exclude_D)
         else:
             self._Sc_combine(entries, presence, target_df, targets, features, min_samples, stem, n_txt, is_test,
                              scope_D, query_hash)
@@ -580,7 +605,7 @@ class Search_covariates_mixin:
 
     # ------------------------------------------------------------------ values for correlation
 
-    def _Sc_values(self, scope_D, target_df, long_df, feature_level, kinds, stem, query_hash):
+    def _Sc_values(self, scope_D, target_df, long_df, feature_level, kinds, stem, query_hash, exclude_D):
         '''Save the numeric covariate values of the overview features as {stem}_values.parquet: sample_id + one
         column per feature {indicator}@{provision}, averaged per sample (input of correlate_features).
 
@@ -612,7 +637,7 @@ class Search_covariates_mixin:
         features = set(long_df.loc[long_df['kind'] == 'measurement', 'feature'])
 
         recs = self.pg_ai4sh_C._Retrieve_values_for_scope(dict(scope_D, sample_ids=[int(i) for i in target_df.index]),
-                                                          self.pg_session_C, sorted(MISSING_VALUE_CODES))
+                                                          self.pg_session_C, sorted(MISSING_VALUE_CODES), **exclude_D)
 
         df = pd.DataFrame(recs, columns=['sample_id', 'indicator_name', 'indicator_alias', 'provision_tag', 'value'])
 

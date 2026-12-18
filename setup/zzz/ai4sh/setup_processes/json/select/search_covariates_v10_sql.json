@@ -144,6 +144,20 @@
               "hint": "Indicators (name or alias) never offered as covariates, e.g. the targets themselves"
             },
             {
+              "parameter": "exclude_below_dl",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True leaves out covariate values that replace a below-detection-limit recording: they count as absent and are not in the values"
+            },
+            {
+              "parameter": "exclude_uncertain",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "True leaves out uncertain covariate values (negative recordings stored as absolute): they count as absent and are not in the values"
+            },
+            {
               "parameter": "feature_level",
               "parameter_type": "text",
               "required": false,

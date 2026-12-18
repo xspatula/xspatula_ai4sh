@@ -9,8 +9,9 @@ select_observations file (one row per observation; below-DL/uncertain values alr
 set exclude_below_dl/exclude_uncertain) gives the mean per sample.
 
 Feature input (feature_root_fp + feature_dataframe):
-- wide (indicator) Parquet: feature_array (names or glob patterns; empty = all numeric non-key columns), averaged
-  per sample_id
+- wide (indicator) Parquet, e.g. an indicator selection or a search_covariates values file (role covariate_values,
+  one column per {indicator}@{provision}): feature_array (names or glob patterns; empty = all numeric non-key
+  columns) minus exclude_feature_array (names or glob patterns), averaged per sample_id
 - edna_asv Parquet (long): abundance (rel_abundance or read_count) summed to taxon_rank (asv, species, genus,
   family, order, class, phylum) from the lineage, averaged over the observations of a sample (absent = 0), kept if
   present in at least min_prevalence of the eDNA samples. Pearson uses the centred log-ratio (clr) over all taxa of
@@ -30,6 +31,10 @@ report:
           (negative ones then only enter the top_n when there are fewer significant positive ones).
           positive_only never ranks or selects a negative correlation (it stays in the csv, significant but unranked)
 - auto    matrix up to MATRIX_MAX_FEATURES features, else top
+
+The json also records the feature source (feature_root_fp, feature_dataframe, feature_role, method_pipeline for eDNA
+taxa; read by select_correlated) and the holdout test sample ids (holdout.test_sample_ids; reused by
+search_covariates so later modelling keeps the same test set).
 
 Output (save true) in output_root_fp: {output_name}.csv (every tested pair: r, p, q, n per method, significant,
 rank), {output_name}.json (parameters and the selected features per target, for later modelling) and the plot as

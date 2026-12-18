@@ -29,6 +29,8 @@
           "pho activity rate",
           "xyl activity rate"
         ],
+        "exclude_below_dl": true,
+        "exclude_uncertain": true,
         "feature_level": "provision",
         "match_level": "sample",
         "min_samples": 30,

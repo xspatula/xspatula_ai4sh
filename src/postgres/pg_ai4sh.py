@@ -1274,13 +1274,15 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql, [list(indicator_ids)] + params + log_params) or []
 
-    def _Retrieve_presence_for_scope(self, scope_D, kind, pg_session_C, missing_codes=()):
+    def _Retrieve_presence_for_scope(self, scope_D, kind, pg_session_C, missing_codes=(), exclude_below_dl=False,
+                                     exclude_uncertain=False):
         '''Return which data each sample in scope has, one row per distinct (sample, indicator, provision):
         (sample_id, indicator_name, indicator_alias, provision_tag, provision_name, provision_alias, provider_name,
         provider_alias, analysis_method_name). Used by search_covariates; filtering is done by the caller.
 
         kind:
-            measurement     numeric indicators (observation_measurement); values equal to a missing code not counted
+            measurement     numeric indicators (observation_measurement); values equal to a missing code not counted,
+                            nor below-DL / uncertain values when exclude_below_dl / exclude_uncertain
             classification  nominal indicators (observation_classification)
             spectra         spectra (observation_measurement_array); indicator = 'spectra'
             edna            eDNA ASV abundances (edna_asv_abundance); indicator = 'edna', provision = method pipeline
@@ -1309,7 +1311,8 @@ class PG_manage_AI4SH:
 
             if kind == 'measurement':
 
-                sql += ' AND OOM.value IS NOT NULL AND NOT OOM.value = ANY(%s)'
+                sql += ' AND OOM.value IS NOT NULL AND NOT OOM.value = ANY(%s)' + self._Flag_sql(
+                    exclude_below_dl, exclude_uncertain)
 
                 params = params + [list(missing_codes) or [-9999.0]]
 
@@ -1340,9 +1343,24 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql + ';', params) or []
 
-    def _Retrieve_values_for_scope(self, scope_D, pg_session_C, missing_codes=()):
+    def _Flag_sql(self, exclude_below_dl, exclude_uncertain):
+        '''SQL (no parameters) leaving out below-DL and/or uncertain measurements of OOM.'''
+
+        sql = ''
+
+        if exclude_below_dl:
+            sql += ' AND NOT COALESCE(OOM.below_dl, FALSE)'
+
+        if exclude_uncertain:
+            sql += ' AND NOT COALESCE(OOM.uncertain, FALSE)'
+
+        return sql
+
+    def _Retrieve_values_for_scope(self, scope_D, pg_session_C, missing_codes=(), exclude_below_dl=False,
+                                   exclude_uncertain=False):
         '''Return (sample_id, indicator_name, indicator_alias, provision_tag, value) of every numeric measurement of
-        the samples in scope; values equal to a missing code are left out. Used by search_covariates (save_values).'''
+        the samples in scope; values equal to a missing code are left out, and below-DL / uncertain values when
+        exclude_below_dl / exclude_uncertain. Used by search_covariates (save_values).'''
 
         scope_sql, params = self._Scope_sql(scope_D)
 
@@ -1352,7 +1370,8 @@ class PG_manage_AI4SH:
             INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
             INNER JOIN observation_utility.indicator AS OUI ON OOM.indicator_id = OUI.id \
             LEFT JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
-            WHERE OO.sample_id IN (%s) AND OOM.value IS NOT NULL AND NOT OOM.value = ANY(%%s);' % scope_sql
+            WHERE OO.sample_id IN (%s) AND OOM.value IS NOT NULL AND NOT OOM.value = ANY(%%s)%s;' % (
+                scope_sql, self._Flag_sql(exclude_below_dl, exclude_uncertain))
 
         return pg_session_C._Execute_search_all_sql(sql, params + [list(missing_codes) or [-9999.0]]) or []
 
