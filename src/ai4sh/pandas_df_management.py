@@ -98,6 +98,12 @@ class Process_pandas(Get_schema_table):
         '''
         p = self.process_S.process.parameters
 
+        parquet_file = str(getattr(p, 'parquet_file', '') or '').strip()
+
+        # Title per file, first of all output, so that every job entry (also one that fails) is easy to tell apart
+        print('\n##### %s #####' % (os.path.basename(parquet_file) if parquet_file.lower() not in ('', 'none', 'previous')
+                                    else 'previous dataframe'))
+
         project_root_fp = str(p.project_root_fp).strip()
         if not os.path.isabs(project_root_fp):
             project_root_fp = Get_project_path(self.project_root_FP, project_root_fp)
@@ -105,8 +111,6 @@ class Process_pandas(Get_schema_table):
         if not os.path.exists(project_root_fp):
             print('    ERROR: project_root_fp not found: %s' % project_root_fp)
             return
-
-        parquet_file = str(getattr(p, 'parquet_file', '') or '').strip()
 
         # Empty parquet_file: the previous dataframe saved in project_root_fp (.previous_dataframe)
         if parquet_file.lower() in ('', 'none', 'previous'):
@@ -117,9 +121,6 @@ class Process_pandas(Get_schema_table):
                 return
 
             parquet_file = os.path.basename(previous_fpn)
-
-        # Title per file, so that several inspected files (one job entry each) are easy to tell apart
-        print('\n##### %s #####' % os.path.basename(parquet_file))
 
         try:
             df, units_D = self._Load_parquet_data(project_root_fp, parquet_file)
@@ -174,7 +175,7 @@ class Process_pandas(Get_schema_table):
 
             print('    WARNING: no display mode selected (all boolean parameters are false).')
 
-        if bool(getattr(p, 'show_size', False)):
+        if bool(getattr(p, 'show_size', True)):
 
             display_rows = max_rows if max_rows > 0 else len(df)
 
