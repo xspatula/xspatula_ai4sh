@@ -48,6 +48,7 @@ Created on 17 Dec 2026
 # Standard library imports
 import os
 import json
+import textwrap
 from fnmatch import fnmatchcase
 
 # Third-party imports
@@ -166,6 +167,21 @@ def _Corr_block(y, X, method):
     return np.clip(r, -1, 1)
 
 
+def Plural(n, word):
+    '''"1 positive", "2 positives".'''
+
+    return '%d %s%s' % (n, word, '' if n == 1 else 's')
+
+
+def Wrap_to_figure(text, fig, fontsize):
+    '''text wrapped (at word boundaries, each line separately) to fit the width of fig at fontsize.'''
+
+    # average glyph width ~0.6 em; 10 % margin for the axes padding
+    width = max(20, int(0.9 * fig.get_size_inches()[0] * 72 / (0.6 * fontsize)))
+
+    return '\n'.join(textwrap.fill(line, width, break_on_hyphens=False) for line in str(text).split('\n'))
+
+
 def Bh_fdr(p):
     '''Benjamini-Hochberg q-values of p (NaN kept as NaN).'''
 
@@ -249,6 +265,115 @@ def Resolve_colormap(name):
     print('    ⚠️  Unknown colormap "%s" - using %s' % (name, DEFAULT_COLORMAP))
 
     return DEFAULT_COLORMAP
+
+
+def Taxa_tables(df, sample_ids, rank, abundance, min_prevalence, pseudocount):
+    '''Wide taxa tables (samples x taxa) from a long edna_asv frame, restricted to sample_ids.
+
+    Returns (abund_df, clr_df, info_D, label_D, lineage_D) or None (message printed). abund_df and clr_df hold
+    the taxa that pass min_prevalence; the clr is computed over all taxa of the rank. Absent = 0 (abundance), the
+    clr of an absent taxon uses the pseudocount. The clr of a sample uses only that sample's taxa (no leakage
+    between samples); the default pseudocount is half the smallest non-zero abundance of sample_ids.
+    Shared by correlate_features and assemble_model_data.
+    '''
+    if abundance not in ('rel_abundance', 'read_count'):
+
+        print('    ❌ ERROR: abundance <%s> - use rel_abundance or read_count' % abundance)
+
+        return None
+
+    df = df[df['sample_id'].isin(sample_ids)].copy()
+
+    df = df[pd.to_numeric(df[abundance], errors='coerce').fillna(0) > 0]
+
+    if df.empty:
+
+        print('    ⚠️  No eDNA abundances for the target samples')
+
+        return None
+
+    df[abundance] = df[abundance].astype(float)
+
+    lineage_D = df.drop_duplicates('lineage').set_index('lineage')
+
+    if rank == 'asv':
+
+        df['feature'] = df['asv_key']
+
+        first = df.drop_duplicates('asv_key').set_index('asv_key')['lineage']
+
+        label_D = {k: '%s %s' % (k, Deepest_label(v)) for k, v in first.items()}
+
+        lineage_out_D = first.to_dict()
+
+    else:
+
+        at_rank_D = {lin: Lineage_at_rank(lin, rank)[0] for lin in lineage_D.index}
+
+        df['feature'] = df['lineage'].map(at_rank_D)
+
+        label_D = {f: f for f in df['feature'].unique()}
+
+        # the lineage down to the rank, for the output table
+        cut = [pfx for _, pfx in LINEAGE_RANKS][:[r for r, _ in LINEAGE_RANKS].index(rank) + 1]
+
+        lineage_out_D = {}
+
+        for lin, feature in at_rank_D.items():
+            lineage_out_D.setdefault(feature, '|'.join(
+                p for p in str(lin).split('|') if p.strip()[:1] in cut))
+
+    # sum per observation and taxon, then mean over the observations of a sample (absent = 0)
+    obs_df = df.groupby(['sample_id', 'observation_id', 'feature'], as_index=False)[abundance].sum()
+
+    n_obs = obs_df.groupby('sample_id')['observation_id'].nunique()
+
+    long_df = obs_df.groupby(['sample_id', 'feature'], as_index=False)[abundance].sum()
+
+    long_df[abundance] = long_df[abundance] / long_df['sample_id'].map(n_obs)
+
+    samples = sorted(long_df['sample_id'].unique())
+
+    n_samples, n_taxa = len(samples), int(long_df['feature'].nunique())
+
+    prevalence = long_df.groupby('feature')['sample_id'].nunique() / n_samples
+
+    kept = sorted(prevalence.index[prevalence >= min_prevalence])
+
+    info_D = {'n_edna_samples': n_samples, 'n_taxa': n_taxa, 'n_taxa_kept': len(kept),
+              'n_samples_with_replicates': int((n_obs > 1).sum())}
+
+    if not kept:
+
+        print('    ⚠️  No taxon at rank %s present in >= %.0f%% of %d samples' % (rank, 100 * min_prevalence,
+                                                                                n_samples))
+
+        return None
+
+    # clr over all taxa of the rank: log(x + pc) - mean over the n_taxa taxa of log(x + pc), absent = pc
+    if pseudocount in (None, '', 0, 'default'):
+        pc = 0.5 * float(long_df[abundance].min())
+    else:
+        pc = float(pseudocount)
+
+    info_D['clr_pseudocount'] = pc
+
+    log_x = np.log(long_df[abundance] + pc)
+
+    sum_log = log_x.groupby(long_df['sample_id']).sum()
+
+    nnz = long_df.groupby('sample_id').size()
+
+    mean_log = (sum_log + (n_taxa - nnz) * np.log(pc)) / n_taxa
+
+    kept_df = long_df[long_df['feature'].isin(kept)]
+
+    abund_df = kept_df.pivot(index='sample_id', columns='feature', values=abundance).reindex(
+        index=samples, columns=kept).fillna(0.0)
+
+    clr_df = np.log(abund_df + pc).sub(mean_log.reindex(samples), axis=0)
+
+    return abund_df, clr_df, info_D, label_D, lineage_out_D
 
 
 class Correlate_features_mixin:
@@ -345,111 +470,16 @@ class Correlate_features_mixin:
     # ------------------------------------------------------------------ feature tables
 
     def _Cf_taxa(self, df, sample_ids, rank, abundance, min_prevalence, pseudocount):
-        '''Wide taxa tables (samples x taxa) from a long edna_asv frame, restricted to sample_ids.
+        '''Taxa_tables, keeping the lineage per taxon (self.cf_lineage_D) for the output table.'''
 
-        Returns (abund_df, clr_df, info_D, label_D) or None. abund_df and clr_df hold the taxa that pass
-        min_prevalence; the clr is computed over all taxa of the rank.
-        '''
-        if abundance not in ('rel_abundance', 'read_count'):
+        taxa = Taxa_tables(df, sample_ids, rank, abundance, min_prevalence, pseudocount)
 
-            print('    ❌ ERROR: abundance <%s> - use rel_abundance or read_count' % abundance)
-
+        if taxa is None:
             return None
 
-        df = df[df['sample_id'].isin(sample_ids)].copy()
+        self.cf_lineage_D = taxa[4]
 
-        df = df[pd.to_numeric(df[abundance], errors='coerce').fillna(0) > 0]
-
-        if df.empty:
-
-            print('    ⚠️  No eDNA abundances for the target samples')
-
-            return None
-
-        df[abundance] = df[abundance].astype(float)
-
-        lineage_D = df.drop_duplicates('lineage').set_index('lineage')
-
-        if rank == 'asv':
-
-            df['feature'] = df['asv_key']
-
-            first = df.drop_duplicates('asv_key').set_index('asv_key')['lineage']
-
-            label_D = {k: '%s %s' % (k, Deepest_label(v)) for k, v in first.items()}
-
-            lineage_out_D = first.to_dict()
-
-        else:
-
-            at_rank_D = {lin: Lineage_at_rank(lin, rank)[0] for lin in lineage_D.index}
-
-            df['feature'] = df['lineage'].map(at_rank_D)
-
-            label_D = {f: f for f in df['feature'].unique()}
-
-            # the lineage down to the rank, for the output table
-            cut = [pfx for _, pfx in LINEAGE_RANKS][:[r for r, _ in LINEAGE_RANKS].index(rank) + 1]
-
-            lineage_out_D = {}
-
-            for lin, feature in at_rank_D.items():
-                lineage_out_D.setdefault(feature, '|'.join(
-                    p for p in str(lin).split('|') if p.strip()[:1] in cut))
-
-        # sum per observation and taxon, then mean over the observations of a sample (absent = 0)
-        obs_df = df.groupby(['sample_id', 'observation_id', 'feature'], as_index=False)[abundance].sum()
-
-        n_obs = obs_df.groupby('sample_id')['observation_id'].nunique()
-
-        long_df = obs_df.groupby(['sample_id', 'feature'], as_index=False)[abundance].sum()
-
-        long_df[abundance] = long_df[abundance] / long_df['sample_id'].map(n_obs)
-
-        samples = sorted(long_df['sample_id'].unique())
-
-        n_samples, n_taxa = len(samples), int(long_df['feature'].nunique())
-
-        prevalence = long_df.groupby('feature')['sample_id'].nunique() / n_samples
-
-        kept = sorted(prevalence.index[prevalence >= min_prevalence])
-
-        info_D = {'n_edna_samples': n_samples, 'n_taxa': n_taxa, 'n_taxa_kept': len(kept),
-                  'n_samples_with_replicates': int((n_obs > 1).sum())}
-
-        if not kept:
-
-            print('    ⚠️  No taxon at rank %s present in >= %.0f%% of %d samples' % (rank, 100 * min_prevalence,
-                                                                                    n_samples))
-
-            return None
-
-        # clr over all taxa of the rank: log(x + pc) - mean over the n_taxa taxa of log(x + pc), absent = pc
-        if pseudocount in (None, '', 0, 'default'):
-            pc = 0.5 * float(long_df[abundance].min())
-        else:
-            pc = float(pseudocount)
-
-        info_D['clr_pseudocount'] = pc
-
-        log_x = np.log(long_df[abundance] + pc)
-
-        sum_log = log_x.groupby(long_df['sample_id']).sum()
-
-        nnz = long_df.groupby('sample_id').size()
-
-        mean_log = (sum_log + (n_taxa - nnz) * np.log(pc)) / n_taxa
-
-        kept_df = long_df[long_df['feature'].isin(kept)]
-
-        abund_df = kept_df.pivot(index='sample_id', columns='feature', values=abundance).reindex(
-            index=samples, columns=kept).fillna(0.0)
-
-        clr_df = np.log(abund_df + pc).sub(mean_log.reindex(samples), axis=0)
-
-        self.cf_lineage_D = lineage_out_D
-
-        return abund_df, clr_df, info_D, label_D
+        return taxa[:4]
 
     # ------------------------------------------------------------------ main
 
@@ -699,7 +729,8 @@ class Correlate_features_mixin:
 
             print('\n    %s: n %s, %d tested, %s' % (
                 target, '%d-%d' % (n_rng.min(), n_rng.max()) if len(sub) else '-', len(sub),
-                '%d significant positives' % n_pos if positive_only else '%d significant [%d positives]' % (n_sig, n_pos)))
+                '%d significant %s' % (n_pos, 'positive' if n_pos == 1 else 'positives') if positive_only
+                else '%d significant [%s]' % (n_sig, Plural(n_pos, 'positive'))))
 
             show_df = sub if report == 'matrix' else sub[sub['rank'].notna()]
 
@@ -850,7 +881,7 @@ class Correlate_features_mixin:
 
             ax.set_title('%s: %s vs %s' % (method.capitalize(), t_stem, f_stem), fontsize=10)
 
-        axes[-1, 0].set_xlabel(ann, fontsize=7)
+        axes[-1, 0].set_xlabel(Wrap_to_figure(ann, fig, 7), fontsize=7)
 
         plt.tight_layout()
 
@@ -862,7 +893,8 @@ class Correlate_features_mixin:
         as a black dot. Every tested target gets a panel; one without selected features says so.
 
         Title: (n=x, y significant positives of z tested) with positive_only, else
-        (n=x, y significant [m positives] of z tested).'''
+        (n=x, y significant [m positives] of z tested); "positive" when the count is 1. The footer is wrapped to the
+        figure width.'''
 
         chosen = res[res['rank'].notna()]
 
@@ -896,9 +928,9 @@ class Correlate_features_mixin:
             n_txt = '%d' % n.min() if n.min() == n.max() else '%d-%d' % (n.min(), n.max())
 
             if positive_only:
-                count_txt = '%d significant positives' % n_pos
+                count_txt = '%d significant %s' % (n_pos, 'positive' if n_pos == 1 else 'positives')
             else:
-                count_txt = '%d significant [%d positives]' % (len(sig), n_pos)
+                count_txt = '%d significant [%s]' % (len(sig), Plural(n_pos, 'positive'))
 
             ax.set_title('%s (n=%s, %s of %d tested)' % (target, n_txt, count_txt, len(tested)), fontsize=9)
 
@@ -937,7 +969,7 @@ class Correlate_features_mixin:
 
                 legend_done = True
 
-        axes[-1, 0].set_xlabel('%s r — %s\n%s' % (primary, f_stem, ann), fontsize=7)
+        axes[-1, 0].set_xlabel(Wrap_to_figure('%s r — %s\n%s' % (primary, f_stem, ann), fig, 7), fontsize=7)
 
         plt.tight_layout()
 
