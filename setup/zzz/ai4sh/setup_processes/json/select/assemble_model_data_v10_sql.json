@@ -1,0 +1,93 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": true,
+      "parameters": {
+        "root_process": "select_data",
+        "process": "assemble_model_data",
+        "min_user_stratum": 1,
+        "title": "Assemble model data",
+        "label": "Build the modelling Parquet of one target from a search_covariates combine sample set (rows, is_test), the covariate values and the eDNA taxa selected by select_correlated, ranked by |r| and capped to max_features."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "target",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Target column of target_source to model (e.g. leu activity rate)"
+            },
+            {
+              "parameter": "target_source",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Parquet (relative to the project root) with the target column; rows averaged per sample_id"
+            },
+            {
+              "parameter": "samples_source",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "search_covariates combine output {name}__{target}_samples.parquet: the samples and is_test"
+            },
+            {
+              "parameter": "values_source",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "search_covariates values file {name}_values.parquet (one column per {indicator}@{provision})"
+            },
+            {
+              "parameter": "selection_array",
+              "parameter_type": "array",
+              "required": true,
+              "default_value": "",
+              "hint": "select_correlated jsons (relative to the project root) whose selection for target gives the features"
+            },
+            {
+              "parameter": "correlation_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data/correlation",
+              "hint": "Directory with the correlate_features outputs named as groups in the selections (eDNA source, rank, clr pseudocount)"
+            },
+            {
+              "parameter": "edna_transform",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "clr",
+              "hint": "eDNA taxa as clr (centred log-ratio over all taxa of the rank, per sample) or abundance"
+            },
+            {
+              "parameter": "max_features",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": -1,
+              "hint": "Maximum number of features, the highest |r| first; -1 = auto (max(2, n_train // 5)), 0 = all"
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data/model",
+              "hint": "Directory (relative to the project root); the Parquet goes to {output_root_fp}/{target with - for spaces}/"
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "model_data",
+              "hint": "Output stem ({output_name}.parquet + .json)"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

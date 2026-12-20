@@ -36,6 +36,10 @@ The process select_correlated (src/ai4sh/select_correlated.py, no database) sele
 outputs (significant, n best per group, only positives or a specific list) and prints them as a covariate_array for
 search_covariates.
 
+The process assemble_model_data (src/ai4sh/assemble_model_data.py, no database) builds the modelling Parquet of one
+target from the combine sample set (rows, is_test), the covariate values and the eDNA taxa of the selections, ranked
+by |r| and capped to max_features; regression_modeling uses its is_test column as the test set.
+
 Separate selections are joined into one project dataset by the process compile_dataset (_Compile_dataset),
 on the key column sample_id.
 
@@ -84,6 +88,7 @@ from src.ai4sh.select_edna import Select_edna_mixin
 from src.ai4sh.search_covariates import Search_covariates_mixin
 
 from src.ai4sh.select_correlated import Select_correlated_mixin
+from src.ai4sh.assemble_model_data import Assemble_model_data_mixin
 
 from src.ai4sh.spectral_columns import (Band_col_name, Is_band_col, Normalize_signal_type, Set_signal_type,
                                        DEFAULT_SIGNAL_TYPE)
@@ -176,7 +181,8 @@ BELOW_DL_PREFIX = 'below_dl__'
 UNCERTAIN_PREFIX = 'uncertain__'
 
 
-class Process_select(Select_edna_mixin, Search_covariates_mixin, Select_correlated_mixin, Get_schema_table):
+class Process_select(Select_edna_mixin, Search_covariates_mixin, Select_correlated_mixin, Assemble_model_data_mixin,
+                     Get_schema_table):
     '''Select spectra, indicators and covariates from the database and save locally as Parquet.'''
 
     def __init__(self, process_S, pg_session_C, project_root_FP=None):
@@ -222,6 +228,10 @@ class Process_select(Select_edna_mixin, Search_covariates_mixin, Select_correlat
         elif process == 'select_correlated':
 
             self._Select_correlated()
+
+        elif process == 'assemble_model_data':
+
+            self._Assemble_model_data()
 
         else:
             raise ValueError('Unknown process type: %s' % process)

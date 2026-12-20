@@ -54,7 +54,7 @@ from sklearn.metrics import (mean_squared_error, r2_score, mean_absolute_error,
 from src.postgres import Get_schema_table
 from src.lib.pilot import Get_project_path
 from src.ai4sh.machine_learning_preprocess import (
-    _resolve_input_parquet, _resolve_single_previous, _load_companion_json,
+    HOLDOUT_COLUMN, _resolve_input_parquet, _resolve_single_previous, _load_companion_json,
     _is_spectral_col, _col_to_index, _parse_array_param, _is_metadata_col,
 )
 from src.ai4sh.parquet_units import Read_parquet_with_units, Find_selected_parquet
@@ -791,8 +791,16 @@ class Process_regression_model(Get_schema_table):
             with open(metrics['manifest_fp'], 'w') as fh:
                 json.dump(manifest, fh, indent=2, default=str)
 
-        # Test samples: hash of the sample id — the same holdout as the band selection steps
+        # Test samples: hash of the sample id — the same holdout as the band selection steps; a bool is_test column
+        # in the input (assemble_model_data: the test samples fixed upstream) is used as it is instead
         test_rows, holdout_key = Holdout_test_mask(df.reset_index(drop=True), test_size)
+        holdout_D = {'test_size': test_size, 'key': holdout_key}
+        if HOLDOUT_COLUMN in df.columns and pd.api.types.is_bool_dtype(df[HOLDOUT_COLUMN]):
+            test_rows = df[HOLDOUT_COLUMN].values.astype(bool)
+            holdout_D = {'column': HOLDOUT_COLUMN, 'n_test': int(test_rows.sum()), 'key': holdout_key}
+            if traintest:
+                print('    Holdout: %s column (%d test samples); test_size not used' % (
+                    HOLDOUT_COLUMN, int(test_rows.sum())))
 
         for indicator in indicator_cols:
             y_all = df[indicator].values.astype(float)
@@ -835,7 +843,7 @@ class Process_regression_model(Get_schema_table):
             pipeline_D = {
                 'steps':     [name for name, _ in steps],
                 'indicator': {'transform': transform, 'standardise': standardise},
-                'holdout':   {'test_size': test_size, 'key': holdout_key},
+                'holdout':   holdout_D,
                 'notes':     notes,
                 'covariates': covariates_D,
             }
@@ -873,7 +881,11 @@ class Process_regression_model(Get_schema_table):
                 # ---- train / test
                 if traintest and len(y_te) >= 2 and len(y_tr) >= 10:
                     model_tt = _make_model(model_proto)
-                    model_tt.fit(X_tr, y_tr)
+                    try:
+                        model_tt.fit(X_tr, y_tr)
+                    except ValueError as e:
+                        print('        ⚠️  %s %s [tt] can not be fitted, skipped: %s' % (indicator, model_key, e))
+                        continue
 
                     if not importance_only:
                         pred_tt  = np.ravel(model_tt.predict(X_te))
@@ -936,7 +948,11 @@ class Process_regression_model(Get_schema_table):
                     model_kf.fit(X, y)
 
                 if do_kfold and not importance_only:
-                    pred_kf  = np.ravel(cross_val_predict(_make_model(model_proto), X, y, cv=folds))
+                    try:
+                        pred_kf  = np.ravel(cross_val_predict(_make_model(model_proto), X, y, cv=folds))
+                    except ValueError as e:
+                        print('        ⚠️  %s %s [kf] can not be fitted, skipped: %s' % (indicator, model_key, e))
+                        continue
                     metrics_kf = _compute_metrics(y, pred_kf)
                     metrics_kf['n'] = len(y)
 

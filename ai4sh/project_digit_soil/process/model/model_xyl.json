@@ -1,0 +1,49 @@
+{
+  "process": [
+    {
+      "process": "assemble_model_data",
+      "overwrite": false,
+      "parameters": {
+        "target": "xyl activity rate",
+        "target_source": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh/bob_enzymes_good.parquet",
+        "samples_source": "./project_digit_soil/data/search/enzyme_covariates__xyl-activity-rate_samples.parquet",
+        "values_source": "./project_digit_soil/data/search/enzyme_covariates_values.parquet",
+        "selection_array": [
+          "./project_digit_soil/data/selection/enzyme_edna_selected.json",
+          "./project_digit_soil/data/selection/enzyme_covariates_selected.json"
+        ],
+        "correlation_root_fp": "./project_digit_soil/data/correlation",
+        "edna_transform": "clr",
+        "max_features": -1,
+        "output_root_fp": "./project_digit_soil/data/model",
+        "output_name": "enzyme_model"
+      }
+    },
+    {
+      "process": "regression_modeling",
+      "overwrite": false,
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/model/xyl-activity-rate",
+        "dataframe": "enzyme_model",
+        "indicator_array": [
+          "xyl activity rate"
+        ],
+        "covariate_array": [
+          "all"
+        ],
+        "regressor_array": [
+          "randfor",
+          "dectree",
+          "huber",
+          "theil_sen",
+          "plsr"
+        ],
+        "model_parameters_fp": "./project_digit_soil/process/model/regressor_small_n.json",
+        "traintest": true,
+        "kfold": false,
+        "show_feature_importance": true,
+        "show_permutation_importance": true
+      }
+    }
+  ]
+}

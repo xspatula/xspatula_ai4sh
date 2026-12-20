@@ -47,9 +47,12 @@ from src.ai4sh.provenance import Load_config_json
 from src.ai4sh.ml_setting import Load_settings, Is_path, Spectra_colormap
 from src.ai4sh.ml_transformers import Holdout_test_mask, Holdout_info, Ward_fit
 
+# Bool column of fixed test samples (assemble_model_data); regression_modeling uses it instead of the hash holdout
+HOLDOUT_COLUMN = 'is_test'
+
 _METADATA_COLS = frozenset([
     'sample_id', 'sample_name', 'campaign_tag', 'sampling_log_tag', 'campaign_name', 'latitude_dd', 'longitude_dd',
-    'profile_min', 'profile_max',
+    'profile_min', 'profile_max', HOLDOUT_COLUMN,
 ])
 
 

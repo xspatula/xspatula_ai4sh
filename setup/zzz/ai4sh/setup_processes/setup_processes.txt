@@ -183,6 +183,8 @@ select/search_covariates_v10_sql.json
 
 select/select_correlated_v10_sql.json
 
+select/assemble_model_data_v10_sql.json
+
 ### SEARCH (READ) DATABASE ###
 
 search/search_sample_observations_v10_sql.json
