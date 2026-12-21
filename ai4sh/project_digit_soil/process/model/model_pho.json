@@ -42,7 +42,11 @@
         "traintest": true,
         "kfold": false,
         "show_feature_importance": true,
-        "show_permutation_importance": true
+        "show_permutation_importance": true,
+        "save_observed_predicted": true,
+        "save_feature_importance": true,
+        "save_permutation_importance": true,
+        "save_plot_layout": true
       }
     }
   ]
