@@ -1,6 +1,6 @@
 '''
 Select process select_correlated (root select_data, no database): selects features from the output of one or more
-correlate_features runs and prints them as a covariate_array ready to paste into a search_covariates job.
+correlate_features runs and prints them as a covariate_array ready to paste into an identify_covariates job.
 
 Each correlate_features output ({name}.csv + {name}.json in correlation_root_fp) is one group, e.g. the Part 1 eDNA
 groups (prokaryotes/fungi x diversity/function/taxa) or the enzyme vs covariate correlations.
@@ -10,11 +10,11 @@ Per target (e.g. enzyme) and group:
 - otherwise the significant features (q of the primary method < alpha, column significant), only positive r when
   only_positives, ranked by r (only_positives) or |r|, at most select_n_best per group (0 = all significant)
 
-covariate_array (the union over targets) translates the selection to search_covariates tokens:
-- an eDNA taxa group (feature_role edna_asv) gives one token edna@{method_pipeline}: search_covariates sees eDNA
+covariate_array (the union over targets) translates the selection to identify_covariates tokens:
+- an eDNA taxa group (feature_role edna_asv) gives one token edna@{method_pipeline}: identify_covariates sees eDNA
   as present or not, the taxa themselves are kept in the json for the modelling
-- any other feature is passed as it is: an indicator name (resolved by search_covariates to all its provisions) or
-  a covariate key {indicator}@{provision} from a search_covariates values file
+- any other feature is passed as it is: an indicator name (resolved by identify_covariates to all its provisions) or
+  a covariate key {indicator}@{provision} from an identify_covariates values file
 
 Output: {output_name}.json in output_root_fp (default {correlation_root_fp}/selection) with the selection per target
 and group, the covariate_array and covariate_array_by_target.
@@ -204,7 +204,7 @@ class Select_correlated_mixin:
 
         print('\n    Saved %s' % os.path.join(out_dir, output_name + '.json'))
 
-        print('\n    Copy into covariate_array of the search_covariates combine job (union over targets):\n')
+        print('\n    Copy into covariate_array of the identify_covariates sample-set job (union over targets):\n')
 
         print('"covariate_array": %s' % json.dumps(union, indent=2, ensure_ascii=False))
 

@@ -6,7 +6,7 @@
         "target_root_fp": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh",
         "target_dataframe": "bob_enzymes_good",
         "target_array": "",
-        "feature_root_fp": "./project_digit_soil/data/search",
+        "feature_root_fp": "./project_digit_soil/data/identify",
         "feature_dataframe": "enzyme_covariates_values",
         "feature_array": "",
         "exclude_feature_array": [

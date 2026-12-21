@@ -8,7 +8,7 @@
         "process": "select_correlated",
         "min_user_stratum": 1,
         "title": "Select correlated features",
-        "label": "Select features from correlate_features outputs (all significant, n best per group, only positives, or a specific list) and print them as a covariate_array for search_covariates; eDNA taxa groups become edna@{pipeline}."
+        "label": "Select features from correlate_features outputs (all significant, n best per group, only positives, or a specific list) and print them as a covariate_array for identify_covariates; eDNA taxa groups become edna@{pipeline}."
       },
       "nodes": [
         {

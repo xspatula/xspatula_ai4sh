@@ -9,7 +9,7 @@ select_observations file (one row per observation; below-DL/uncertain values alr
 set exclude_below_dl/exclude_uncertain) gives the mean per sample.
 
 Feature input (feature_root_fp + feature_dataframe):
-- wide (indicator) Parquet, e.g. an indicator selection or a search_covariates values file (role covariate_values,
+- wide (indicator) Parquet, e.g. an indicator selection or a identify_covariates values file (role covariate_values,
   one column per {indicator}@{provision}): feature_array (names or glob patterns; empty = all numeric non-key
   columns) minus exclude_feature_array (names or glob patterns), averaged per sample_id
 - edna_asv Parquet (long): abundance (rel_abundance or read_count) summed to taxon_rank (asv, species, genus,
@@ -34,7 +34,7 @@ report:
 
 The json also records the feature source (feature_root_fp, feature_dataframe, feature_role, method_pipeline for eDNA
 taxa; read by select_correlated) and the holdout test sample ids (holdout.test_sample_ids; reused by
-search_covariates so later modelling keeps the same test set).
+identify_covariates so later modelling keeps the same test set).
 
 Output (save true) in output_root_fp: {output_name}.csv (every tested pair: r, p, q, n per method, significant,
 rank), {output_name}.json (parameters and the selected features per target, for later modelling) and the plot as
@@ -274,7 +274,7 @@ def Taxa_tables(df, sample_ids, rank, abundance, min_prevalence, pseudocount):
     the taxa that pass min_prevalence; the clr is computed over all taxa of the rank. Absent = 0 (abundance), the
     clr of an absent taxon uses the pseudocount. The clr of a sample uses only that sample's taxa (no leakage
     between samples); the default pseudocount is half the smallest non-zero abundance of sample_ids.
-    Shared by correlate_features and assemble_model_data.
+    Shared by correlate_features and compile_model_data.
     '''
     if abundance not in ('rel_abundance', 'read_count'):
 

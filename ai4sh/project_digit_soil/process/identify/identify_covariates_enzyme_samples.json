@@ -1,7 +1,7 @@
 {
   "process": [
     {
-      "process": "search_covariates",
+      "process": "identify_covariates",
       "overwrite": false,
       "parameters": {
         "dataset": "ai4sh",

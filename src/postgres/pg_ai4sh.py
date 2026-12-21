@@ -1278,7 +1278,7 @@ class PG_manage_AI4SH:
                                      exclude_uncertain=False):
         '''Return which data each sample in scope has, one row per distinct (sample, indicator, provision):
         (sample_id, indicator_name, indicator_alias, provision_tag, provision_name, provision_alias, provider_name,
-        provider_alias, analysis_method_name). Used by search_covariates; filtering is done by the caller.
+        provider_alias, analysis_method_name). Used by identify_covariates; filtering is done by the caller.
 
         kind:
             measurement     numeric indicators (observation_measurement); values equal to a missing code not counted,
@@ -1360,7 +1360,7 @@ class PG_manage_AI4SH:
                                    exclude_uncertain=False):
         '''Return (sample_id, indicator_name, indicator_alias, provision_tag, value) of every numeric measurement of
         the samples in scope; values equal to a missing code are left out, and below-DL / uncertain values when
-        exclude_below_dl / exclude_uncertain. Used by search_covariates (save_values).'''
+        exclude_below_dl / exclude_uncertain. Used by identify_covariates (save_values).'''
 
         scope_sql, params = self._Scope_sql(scope_D)
 

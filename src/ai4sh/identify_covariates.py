@@ -1,5 +1,5 @@
 '''
-Select process search_covariates (root select_data): which covariates are available for the samples of a target
+Select process identify_covariates (root select_data): which covariates are available for the samples of a target
 (e.g. the enzyme activity rates), how many samples they share with the target, and - for a chosen set - how many
 samples have all of them, with a search for the covariates to drop when that is too few.
 
@@ -15,7 +15,7 @@ indicator from two laboratories is two features (ph-h2o@lab-a, ph-h2o@lab-b).
 
 Two steps, set by covariate_array:
 - empty    overview: per feature the number of samples shared with each target (csv + printed)
-- filled   combine: the chosen covariates (+ required_array) - names, glob patterns (expanded to separate features)
+- filled   sample set: the chosen covariates (+ required_array) - names, glob patterns (expanded to separate features)
            or lists (OR-groups: present when any member is present, e.g. the same indicator from two laboratories).
            Joint n per target; below min_samples, greedy backward elimination (Greedy_drop) drops the covariate
            whose removal gains most samples, never a required one, and the whole path is reported. The final sample
@@ -108,16 +108,16 @@ def Greedy_drop(presence, covariates, required=(), min_n=DEFAULT_MIN_SAMPLES):
     return path, stop
 
 
-class Search_covariates_mixin:
-    '''search_covariates process; mixin of Process_select.'''
+class Identify_covariates_mixin:
+    '''identify_covariates process; mixin of Process_select.'''
 
     # ------------------------------------------------------------------ helpers
 
-    def _Sc_path(self, fp):
+    def _Ic_path(self, fp):
 
         return fp if os.path.isabs(fp) or not self.project_root_FP else Get_project_path(self.project_root_FP, fp)
 
-    def _Sc_raw_array(self, parameter):
+    def _Ic_raw_array(self, parameter):
         '''Array parameter keeping nested lists (OR-groups); a csv string gives a flat list.'''
 
         raw = getattr(self.process_S.process.parameters, parameter, '')
@@ -133,7 +133,7 @@ class Search_covariates_mixin:
 
         return df['sample_id']
 
-    def _Sc_targets(self, scope_D):
+    def _Ic_targets(self, scope_D):
         '''Return a boolean DataFrame (sample_id index x target) of the target samples, or None.
 
         From target_source (a selected Parquet; rows with a value per target column, averaged per sample by the
@@ -145,7 +145,7 @@ class Search_covariates_mixin:
 
         if source:
 
-            fpn = self._Sc_path(source if source.endswith('.parquet') else source + '.parquet')
+            fpn = self._Ic_path(source if source.endswith('.parquet') else source + '.parquet')
 
             if not os.path.exists(fpn):
 
@@ -213,16 +213,16 @@ class Search_covariates_mixin:
 
         return target_df if len(target_df) else None
 
-    def _Sc_filters(self):
+    def _Ic_filters(self):
         '''The filter parameters, lowercased.'''
 
         return {p: [v.lower() for v in self._Parse_array(p)] for p in
                 ('provider_array', 'provision_array', 'analysis_method_array', 'indicator_array',
                  'exclude_indicator_array')}
 
-    def _Sc_query(self, scope_D, target_df, kinds, exclude_D):
+    def _Ic_query(self, scope_D, target_df, kinds, exclude_D):
         '''Query the presence rows of every kind for the target samples, unfiltered (the filters and the feature key
-        are applied by _Sc_filter, so changing them needs no new query).'''
+        are applied by _Ic_filter, so changing them needs no new query).'''
 
         scope_D = dict(scope_D, sample_ids=[int(i) for i in target_df.index])
 
@@ -251,7 +251,7 @@ class Search_covariates_mixin:
 
         return pd.concat(frames, ignore_index=True)
 
-    def _Sc_filter(self, df, feature_level, filter_D):
+    def _Ic_filter(self, df, feature_level, filter_D):
         '''Apply the provider/provision/method/indicator filters to the raw presence rows and add the feature key.
         Returns the long presence DataFrame (one row per sample and feature).'''
 
@@ -304,7 +304,7 @@ class Search_covariates_mixin:
 
         return df
 
-    def _Sc_expand(self, entries, features):
+    def _Ic_expand(self, entries, features):
         '''Resolve covariate entries to covariates: {name: [member features]}.
 
         A string is a feature key, a glob (expanded to one covariate per feature) or an indicator name or alias
@@ -363,7 +363,7 @@ class Search_covariates_mixin:
 
     # ------------------------------------------------------------------ main
 
-    def _Search_covariates(self):
+    def _Identify_covariates(self):
 
         match_level = (self._Param('match_level', 'sample') or 'sample').lower()
 
@@ -401,7 +401,7 @@ class Search_covariates_mixin:
         if not scope_D:
             return
 
-        target_df = self._Sc_targets(scope_D)
+        target_df = self._Ic_targets(scope_D)
 
         if target_df is None:
             return
@@ -411,11 +411,11 @@ class Search_covariates_mixin:
         # ---- output paths ----
         root_fp = self._Param('output_root_fp', 'default')
 
-        root_fp = self._Sc_path('./data' if root_fp in ('', 'default') else root_fp)
+        root_fp = self._Ic_path('./data' if root_fp in ('', 'default') else root_fp)
 
         sub_fp = self._Param('output_sub_fp', 'default')
 
-        out_dir = os.path.join(root_fp, 'search' if sub_fp in ('', 'default') else sub_fp)
+        out_dir = os.path.join(root_fp, 'identify' if sub_fp in ('', 'default') else sub_fp)
 
         output_name = self._Param('output_name', 'default')
 
@@ -427,7 +427,7 @@ class Search_covariates_mixin:
         stem = os.path.join(out_dir, output_name)
 
         # ---- presence matrix (cached while the query is unchanged) ----
-        filter_D = self._Sc_filters()
+        filter_D = self._Ic_filters()
 
         # below-DL / uncertain covariate values: left out by default (as in the good enzyme selection)
         exclude_D = {flag: self._Param_bool(flag) if getattr(self.process_S.process.parameters, flag, None)
@@ -466,13 +466,13 @@ class Search_covariates_mixin:
 
             print('    Querying %s for %d target samples' % (', '.join(kinds), len(target_df)))
 
-            raw_df = self._Sc_query(scope_D, target_df, kinds, exclude_D)
+            raw_df = self._Ic_query(scope_D, target_df, kinds, exclude_D)
 
             raw_df.to_parquet(presence_fpn, index=False)
 
             Dump_json(info_fpn, {'query_hash': query_hash, 'query': query_D}, verbose=self.verbose)
 
-        long_df = self._Sc_filter(raw_df, feature_level, filter_D)
+        long_df = self._Ic_filter(raw_df, feature_level, filter_D)
 
         presence = pd.crosstab(long_df['sample_id'], long_df['feature']).astype(bool) if len(long_df) \
             else pd.DataFrame(index=pd.Index([], name='sample_id'))
@@ -488,7 +488,7 @@ class Search_covariates_mixin:
 
         if holdout_source:
 
-            fpn = self._Sc_path(holdout_source)
+            fpn = self._Ic_path(holdout_source)
 
             if not os.path.exists(fpn):
 
@@ -520,22 +520,22 @@ class Search_covariates_mixin:
                 self.sc_indicator_D[name].extend(f for f in group['feature'].unique()
                                                  if f not in self.sc_indicator_D[name])
 
-        entries = self._Sc_raw_array('covariate_array')
+        entries = self._Ic_raw_array('covariate_array')
 
         if not entries:
 
-            self._Sc_overview(long_df, presence, target_df, targets, min_samples, stem, n_txt)
+            self._Ic_overview(long_df, presence, target_df, targets, min_samples, stem, n_txt)
 
             if self._Param_bool('save_values') if getattr(self.process_S.process.parameters, 'save_values', None) \
                     is not None else True:
-                self._Sc_values(scope_D, target_df, long_df, feature_level, kinds, stem, values_hash, exclude_D)
+                self._Ic_values(scope_D, target_df, long_df, feature_level, kinds, stem, values_hash, exclude_D)
         else:
-            self._Sc_combine(entries, presence, target_df, targets, features, min_samples, stem, n_txt, is_test,
+            self._Ic_sample_set(entries, presence, target_df, targets, features, min_samples, stem, n_txt, is_test,
                              scope_D, query_hash)
 
     # ------------------------------------------------------------------ step 1
 
-    def _Sc_overview(self, long_df, presence, target_df, targets, min_samples, stem, n_txt):
+    def _Ic_overview(self, long_df, presence, target_df, targets, min_samples, stem, n_txt):
         '''Per feature the samples shared with each target; printed grouped by kind and saved as csv.'''
 
         if presence.empty or not len(presence.columns):
@@ -600,12 +600,12 @@ class Search_covariates_mixin:
 
         print('\n    Saved %s' % (stem + '_overlap.csv'))
 
-        print('    Next: list the covariates to combine in covariate_array (names, glob patterns or lists for '
+        print('    Next: list the covariates for the sample set in covariate_array (names, glob patterns or lists for '
               'OR-groups) and run again')
 
     # ------------------------------------------------------------------ values for correlation
 
-    def _Sc_values(self, scope_D, target_df, long_df, feature_level, kinds, stem, query_hash, exclude_D):
+    def _Ic_values(self, scope_D, target_df, long_df, feature_level, kinds, stem, query_hash, exclude_D):
         '''Save the numeric covariate values of the overview features as {stem}_values.parquet: sample_id + one
         column per feature {indicator}@{provision}, averaged per sample (input of correlate_features).
 
@@ -664,15 +664,15 @@ class Search_covariates_mixin:
 
     # ------------------------------------------------------------------ step 2
 
-    def _Sc_combine(self, entries, presence, target_df, targets, features, min_samples, stem, n_txt, is_test,
+    def _Ic_sample_set(self, entries, presence, target_df, targets, features, min_samples, stem, n_txt, is_test,
                     scope_D, query_hash):
         '''Joint n of the chosen covariates per target, greedy drop search below min_samples, save the samples.'''
 
         from src.ai4sh.select import KEY_COLUMNS
 
-        covariates, unknown = self._Sc_expand(entries, features)
+        covariates, unknown = self._Ic_expand(entries, features)
 
-        required, unknown_req = self._Sc_expand(self._Sc_raw_array('required_array'), features)
+        required, unknown_req = self._Ic_expand(self._Ic_raw_array('required_array'), features)
 
         if unknown or unknown_req:
             print('    ⚠️  Not found among the features (see the overview csv): %s' % (unknown + unknown_req))
@@ -693,7 +693,7 @@ class Search_covariates_mixin:
         keys_df = pd.DataFrame(self.pg_ai4sh_C._Retrieve_sample_keys_for_scope(
             dict(scope_D, sample_ids=[int(i) for i in target_df.index]), self.pg_session_C), columns=KEY_COLUMNS)
 
-        result_D = {'process': 'search_covariates', 'query_hash': query_hash, 'min_samples': min_samples,
+        result_D = {'process': 'identify_covariates', 'query_hash': query_hash, 'min_samples': min_samples,
                     'covariates': covariates, 'required': list(required), 'unknown': unknown + unknown_req,
                     'targets': {}}
 

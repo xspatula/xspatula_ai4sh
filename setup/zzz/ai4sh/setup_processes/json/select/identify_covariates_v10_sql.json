@@ -5,9 +5,9 @@
       "overwrite": true,
       "parameters": {
         "root_process": "select_data",
-        "process": "search_covariates",
+        "process": "identify_covariates",
         "min_user_stratum": 1,
-        "title": "Search covariates for a target",
+        "title": "Identify covariates for a target",
         "label": "List the covariates (indicators, classes, spectra, eDNA) available for the samples of a target with their sample overlap, and for a chosen set the joint number of samples with a greedy search of covariates to drop to reach min_samples; saves the sample set for use as sample_source."
       },
       "nodes": [
@@ -176,14 +176,14 @@
               "parameter_type": "array",
               "required": false,
               "default_value": "",
-              "hint": "Empty = overview (overlap per covariate). Else the covariates to combine: feature keys, glob patterns (separate covariates), indicator names or aliases without @ (all provisions as one OR-group) or lists (OR-groups); select_correlated prints such an array"
+              "hint": "Empty = overview (overlap per covariate). Else the covariates of the sample set: feature keys, glob patterns (separate covariates), indicator names or aliases without @ (all provisions as one OR-group) or lists (OR-groups); select_correlated prints such an array"
             },
             {
               "parameter": "required_array",
               "parameter_type": "array",
               "required": false,
               "default_value": "",
-              "hint": "Covariates (same syntax) never dropped by the search"
+              "hint": "Covariates (same syntax) never dropped by Greedy_drop"
             },
             {
               "parameter": "min_samples",
@@ -223,7 +223,7 @@
               "parameter_type": "text",
               "required": false,
               "default_value": "default",
-              "hint": "Sub path under output_root_fp, default = search",
+              "hint": "Sub path under output_root_fp, default = identify",
               "schema_table": {
                 "schema": "observation",
                 "table": "sample",

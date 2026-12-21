@@ -5,10 +5,10 @@
       "overwrite": true,
       "parameters": {
         "root_process": "select_data",
-        "process": "assemble_model_data",
+        "process": "compile_model_data",
         "min_user_stratum": 1,
         "title": "Assemble model data",
-        "label": "Build the modelling Parquet of one target from a search_covariates combine sample set (rows, is_test), the covariate values and the eDNA taxa selected by select_correlated, ranked by |r| and capped to max_features."
+        "label": "Build the modelling Parquet of one target from an identify_covariates sample set (rows, is_test), the covariate values and the eDNA taxa selected by select_correlated, ranked by |r| and capped to max_features."
       },
       "nodes": [
         {
@@ -34,14 +34,14 @@
               "parameter_type": "text",
               "required": true,
               "default_value": "",
-              "hint": "search_covariates combine output {name}__{target}_samples.parquet: the samples and is_test"
+              "hint": "identify_covariates sample-set output {name}__{target}_samples.parquet: the samples and is_test"
             },
             {
               "parameter": "values_source",
               "parameter_type": "text",
               "required": true,
               "default_value": "",
-              "hint": "search_covariates values file {name}_values.parquet (one column per {indicator}@{provision})"
+              "hint": "identify_covariates values file {name}_values.parquet (one column per {indicator}@{provision})"
             },
             {
               "parameter": "selection_array",

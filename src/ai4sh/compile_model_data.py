@@ -1,24 +1,24 @@
 '''
-Select process assemble_model_data (root select_data, no database): builds the modelling Parquet of one target from
-the outputs of the covariate search, for regression_modeling.
+Select process compile_model_data (root select_data, no database): builds the modelling Parquet of one target from
+the outputs of identify_covariates and select_correlated, for regression_modeling.
 
 Inputs:
 - target_source     Parquet with the target column (e.g. bob_enzymes_good.parquet); rows averaged per sample_id
-- samples_source    search_covariates combine output {name}__{target}_samples.parquet: the rows (samples) and is_test
+- samples_source    identify_covariates sample-set output {name}__{target}_samples.parquet: the rows (samples) and is_test
                     (the holdout of the correlation step); its json maps each covariate token to its members
-- values_source     search_covariates values file (role covariate_values, one column per {indicator}@{provision})
+- values_source     identify_covariates values file (role covariate_values, one column per {indicator}@{provision})
 - selection_array   select_correlated jsons (e.g. eDNA features and other covariates); their selection for target
 - correlation_root_fp  the correlate_features outputs named as groups in the selections; an eDNA taxa group gives
                     the edna_asv Parquet (feature_root_fp, feature_dataframe), taxon_rank, abundance and the clr
                     pseudocount
 
-Features: the selected features of target that the combine kept:
+Features: the selected features of target that the sample set kept:
 - a covariate key {indicator}@{provision} -> its values column
-- an indicator name (an OR-group in the combine) -> its members coalesced in member order (first with a value)
+- an indicator name (an OR-group in the sample set) -> its members coalesced in member order (first with a value)
 - an eDNA taxon (group with feature_role edna_asv) -> abundance at taxon_rank from the edna_asv Parquet, averaged
   over the observations of a sample (absent = 0); edna_transform clr (default) uses the centred log-ratio over all
   taxa of the rank of that sample (as correlate_features for Pearson), abundance the abundance itself
-A selected feature that the combine dropped, or that has no values, is reported and left out. The rest are ranked by
+A selected feature that the sample-set step dropped, or that has no values, is reported and left out. The rest are ranked by
 |r| of the selection and cut to max_features (-1 = auto: max(2, n_train // 5); 0 = all), so few samples get few
 features.
 
@@ -92,16 +92,16 @@ def Coalesce(values_df, members):
     return out
 
 
-class Assemble_model_data_mixin:
-    '''assemble_model_data process; mixin of Process_select.'''
+class Compile_model_data_mixin:
+    '''compile_model_data process; mixin of Process_select.'''
 
-    def _Amd_path(self, fp):
+    def _Cmd_path(self, fp):
 
         fp = str(fp).strip()
 
         return fp if os.path.isabs(fp) or not self.project_root_FP else Get_project_path(self.project_root_FP, fp)
 
-    def _Amd_read(self, param):
+    def _Cmd_read(self, param):
         '''(df, units_D, companion_D) of a Parquet parameter, or None (error printed).'''
 
         raw = self._Param(param, '')
@@ -112,7 +112,7 @@ class Assemble_model_data_mixin:
 
             return None
 
-        fpn = self._Amd_path(raw)
+        fpn = self._Cmd_path(raw)
 
         fpn = fpn if fpn.endswith('.parquet') else fpn + '.parquet'
 
@@ -133,10 +133,10 @@ class Assemble_model_data_mixin:
 
         return df, units_D, companion_D
 
-    def _Amd_taxa(self, group_meta, features, sample_ids, transform):
+    def _Cmd_taxa(self, group_meta, features, sample_ids, transform):
         '''Samples x taxa (the given features) of one eDNA group; None on error (printed).'''
 
-        root = self._Amd_path(group_meta.get('feature_root_fp', ''))
+        root = self._Cmd_path(group_meta.get('feature_root_fp', ''))
 
         fpn = os.path.join(root, str(group_meta.get('feature_dataframe', '')) + '.parquet')
 
@@ -177,7 +177,7 @@ class Assemble_model_data_mixin:
 
         return pd.DataFrame(out), pc, rank, abundance
 
-    def _Assemble_model_data(self):
+    def _Compile_model_data(self):
 
         target = self._Param('target', '')
 
@@ -198,7 +198,7 @@ class Assemble_model_data_mixin:
         max_features = int(self._Param('max_features', -1) if self._Param('max_features', '') != '' else -1)
 
         # ---- inputs ----
-        loaded = [self._Amd_read(p) for p in ('target_source', 'samples_source', 'values_source')]
+        loaded = [self._Cmd_read(p) for p in ('target_source', 'samples_source', 'values_source')]
 
         if any(x is None for x in loaded):
             return
@@ -213,7 +213,7 @@ class Assemble_model_data_mixin:
 
         if HOLDOUT_COLUMN not in samples_df.columns:
 
-            print('    ❌ ERROR: samples_source has no %s column (a search_covariates combine output?)' % HOLDOUT_COLUMN)
+            print('    ❌ ERROR: samples_source has no %s column (an identify_covariates sample-set output?)' % HOLDOUT_COLUMN)
 
             return
 
@@ -224,14 +224,14 @@ class Assemble_model_data_mixin:
 
         member_of = {m: tok for tok, members in token_D.items() for m in members}
 
-        corr_root = self._Amd_path(self._Param('correlation_root_fp', '') or './data/correlation')
+        corr_root = self._Cmd_path(self._Param('correlation_root_fp', '') or './data/correlation')
 
         # ---- the selection of this target ----
         selected, group_meta = [], {}
 
         for fp in self._Parse_array('selection_array'):
 
-            fpn = self._Amd_path(fp)
+            fpn = self._Cmd_path(fp)
 
             fpn = fpn if fpn.endswith('.json') else fpn + '.json'
 
@@ -274,7 +274,7 @@ class Assemble_model_data_mixin:
 
             return
 
-        # ---- samples: the combine rows, the target averaged per sample ----
+        # ---- samples: the sample-set rows, the target averaged per sample ----
         keys = [c for c in KEY_COLS if c in samples_df.columns]
 
         out_df = samples_df[keys + [HOLDOUT_COLUMN]].drop_duplicates('sample_id').reset_index(drop=True)
@@ -314,7 +314,7 @@ class Assemble_model_data_mixin:
 
                 if token not in token_D:
 
-                    dropped.append((row, 'eDNA %s not in the combine' % token))
+                    dropped.append((row, 'eDNA %s not in the sample set' % token))
 
                     continue
 
@@ -326,7 +326,7 @@ class Assemble_model_data_mixin:
 
             if token is None:
 
-                dropped.append((row, 'dropped by the combine'))
+                dropped.append((row, 'dropped by the sample-set step'))
 
                 continue
 
@@ -349,7 +349,7 @@ class Assemble_model_data_mixin:
 
         for group, rows in edna.items():
 
-            taxa = self._Amd_taxa(group_meta[group], [r['feature'] for r in rows], sample_ids, transform)
+            taxa = self._Cmd_taxa(group_meta[group], [r['feature'] for r in rows], sample_ids, transform)
 
             if taxa is None:
                 return
@@ -414,7 +414,7 @@ class Assemble_model_data_mixin:
                   % n_missing)
 
         # ---- save ----
-        out_root = self._Amd_path(self._Param('output_root_fp', '') or './data/model')
+        out_root = self._Cmd_path(self._Param('output_root_fp', '') or './data/model')
 
         out_dir = os.path.join(out_root, target.replace(' ', '-'))
 
@@ -431,7 +431,7 @@ class Assemble_model_data_mixin:
         Save_parquet_with_units(out_df, fpn, units_D)
 
         Dump_json(os.path.join(out_dir, output_name + '.json'), {
-            'process': 'assemble_model_data', 'role': 'model_data', 'target': target,
+            'process': 'compile_model_data', 'role': 'model_data', 'target': target,
             'target_source': self._Param('target_source', ''), 'samples_source': self._Param('samples_source', ''),
             'values_source': self._Param('values_source', ''), 'selection_array': self._Parse_array('selection_array'),
             'edna_transform': transform, 'max_features': max_features, 'feature_cap': cap,

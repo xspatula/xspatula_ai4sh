@@ -1,13 +1,13 @@
 {
   "process": [
     {
-      "process": "assemble_model_data",
+      "process": "compile_model_data",
       "overwrite": false,
       "parameters": {
         "target": "gls activity rate",
         "target_source": "./project_digit_soil/data/observation/digit-soil-bob/ai4sh/bob_enzymes_good.parquet",
-        "samples_source": "./project_digit_soil/data/search/enzyme_covariates__gls-activity-rate_samples.parquet",
-        "values_source": "./project_digit_soil/data/search/enzyme_covariates_values.parquet",
+        "samples_source": "./project_digit_soil/data/identify/enzyme_covariates__gls-activity-rate_samples.parquet",
+        "values_source": "./project_digit_soil/data/identify/enzyme_covariates_values.parquet",
         "selection_array": [
           "./project_digit_soil/data/selection/enzyme_edna_selected.json",
           "./project_digit_soil/data/selection/enzyme_covariates_selected.json"

@@ -28,16 +28,16 @@ below_dl__{indicator} and uncertain__{indicator} flags. Used by plot_group_scatt
 The process select_edna_asv (_Select_edna_asv, src/ai4sh/select_edna.py) saves the eDNA ASV abundances of one
 method pipeline in long format, one row per observation and ASV (role edna_asv), read by correlate_features.
 
-The process search_covariates (_Search_covariates, src/ai4sh/search_covariates.py) lists the covariates available for
+The process identify_covariates (_Identify_covariates, src/ai4sh/identify_covariates.py) lists the covariates available for
 the samples of a target with their overlap, and for a chosen set the joint number of samples, with a greedy search of
 the covariates to drop to reach min_samples; it saves the final sample set for use as sample_source.
 
 The process select_correlated (src/ai4sh/select_correlated.py, no database) selects features from correlate_features
 outputs (significant, n best per group, only positives or a specific list) and prints them as a covariate_array for
-search_covariates.
+identify_covariates.
 
-The process assemble_model_data (src/ai4sh/assemble_model_data.py, no database) builds the modelling Parquet of one
-target from the combine sample set (rows, is_test), the covariate values and the eDNA taxa of the selections, ranked
+The process compile_model_data (src/ai4sh/compile_model_data.py, no database) builds the modelling Parquet of one
+target from the identify_covariates sample set (rows, is_test), the covariate values and the eDNA taxa of the selections, ranked
 by |r| and capped to max_features; regression_modeling uses its is_test column as the test set.
 
 Separate selections are joined into one project dataset by the process compile_dataset (_Compile_dataset),
@@ -85,10 +85,10 @@ from src.ai4sh.previous_dataframe import Register_parquet
 
 from src.ai4sh.select_edna import Select_edna_mixin
 
-from src.ai4sh.search_covariates import Search_covariates_mixin
+from src.ai4sh.identify_covariates import Identify_covariates_mixin
 
 from src.ai4sh.select_correlated import Select_correlated_mixin
-from src.ai4sh.assemble_model_data import Assemble_model_data_mixin
+from src.ai4sh.compile_model_data import Compile_model_data_mixin
 
 from src.ai4sh.spectral_columns import (Band_col_name, Is_band_col, Normalize_signal_type, Set_signal_type,
                                        DEFAULT_SIGNAL_TYPE)
@@ -181,7 +181,7 @@ BELOW_DL_PREFIX = 'below_dl__'
 UNCERTAIN_PREFIX = 'uncertain__'
 
 
-class Process_select(Select_edna_mixin, Search_covariates_mixin, Select_correlated_mixin, Assemble_model_data_mixin,
+class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correlated_mixin, Compile_model_data_mixin,
                      Get_schema_table):
     '''Select spectra, indicators and covariates from the database and save locally as Parquet.'''
 
@@ -221,17 +221,17 @@ class Process_select(Select_edna_mixin, Search_covariates_mixin, Select_correlat
 
             self._Select_edna_asv()
 
-        elif process == 'search_covariates':
+        elif process == 'identify_covariates':
 
-            self._Search_covariates()
+            self._Identify_covariates()
 
         elif process == 'select_correlated':
 
             self._Select_correlated()
 
-        elif process == 'assemble_model_data':
+        elif process == 'compile_model_data':
 
-            self._Assemble_model_data()
+            self._Compile_model_data()
 
         else:
             raise ValueError('Unknown process type: %s' % process)
