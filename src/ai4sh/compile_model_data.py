@@ -379,7 +379,7 @@ class Compile_model_data_mixin:
 
         print('    %s: %d samples (%d train, %d test), %d selected feature(s), %d available, %s' % (
             target, int(has_y.sum()), n_train, n_test, len(selected), len(feature_D),
-            'all kept' if cap == 0 else 'max %d kept%s' % (cap, ' (auto: n_train // 5)' if max_features < 0 else '')))
+            'all kept' if cap == 0 else 'max %d kept%s' % (cap, ' (auto: max(2, n_train // 5))' if max_features < 0 else '')))
 
         for row, why in dropped:
             print('        left out  %-32s %-44s %s' % (row['group'][:32], str(row.get('label') or row['feature'])[:44],

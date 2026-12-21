@@ -7,7 +7,7 @@
         "root_process": "select_data",
         "process": "compile_model_data",
         "min_user_stratum": 1,
-        "title": "Assemble model data",
+        "title": "Compile model data",
         "label": "Build the modelling Parquet of one target from an identify_covariates sample set (rows, is_test), the covariate values and the eDNA taxa selected by select_correlated, ranked by |r| and capped to max_features."
       },
       "nodes": [

@@ -792,7 +792,7 @@ class Process_regression_model(Get_schema_table):
                 json.dump(manifest, fh, indent=2, default=str)
 
         # Test samples: hash of the sample id — the same holdout as the band selection steps; a bool is_test column
-        # in the input (assemble_model_data: the test samples fixed upstream) is used as it is instead
+        # in the input (test samples fixed upstream, e.g. by compile_model_data) is used as it is instead
         test_rows, holdout_key = Holdout_test_mask(df.reset_index(drop=True), test_size)
         holdout_D = {'test_size': test_size, 'key': holdout_key}
         if HOLDOUT_COLUMN in df.columns and pd.api.types.is_bool_dtype(df[HOLDOUT_COLUMN]):
