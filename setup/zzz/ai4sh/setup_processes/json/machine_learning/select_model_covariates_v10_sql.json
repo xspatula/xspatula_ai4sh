@@ -1,0 +1,149 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": true,
+      "parameters": {
+        "root_process": "machine_learning",
+        "process": "select_model_covariates",
+        "min_user_stratum": 3,
+        "title": "Select model covariates",
+        "label": "Select the covariates of a model dataset by their (permutation) importance in one regressor, with repeated k-fold cross-validation inside the training samples only: one pass (positive importance) or backward elimination (one-standard-error rule, all positive or n features). Saves a reduced dataset for regression_modeling."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "project_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Folder of the model dataset (relative to the project root), as in regression_modeling"
+            },
+            {
+              "parameter": "dataframe",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Model dataset (parquet stem in project_root_fp), e.g. a compile_model_data output"
+            },
+            {
+              "parameter": "indicator_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Exactly one indicator: the target the covariates are selected for"
+            },
+            {
+              "parameter": "covariate_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Candidate covariates: all = every covariate of the dataset (companion json), or their names; numeric only"
+            },
+            {
+              "parameter": "regressor",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "huber",
+              "hint": "The regressor used for the selection (any regression_modeling key); huber is robust and stable at few samples"
+            },
+            {
+              "parameter": "model_parameters_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Hyper parameters, as in regression_modeling (parameter set, default or a json relative to the project root)"
+            },
+            {
+              "parameter": "importance",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "permutation",
+              "hint": "permutation (out-of-fold r2 drop, pooled over the cv folds) or model (|coefficient|, impurity or PLS loadings; never negative, so only with iterate true)"
+            },
+            {
+              "parameter": "iterate",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "false = one pass, keep the covariates with a positive permutation importance; true = backward elimination until stop_rule"
+            },
+            {
+              "parameter": "stop_rule",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "cv_best",
+              "hint": "With iterate: cv_best (smallest set within one standard error of the best cv r2), cv_max (highest cv r2), all_positive (stop when every importance > 0) or n_features"
+            },
+            {
+              "parameter": "n_features",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 0,
+              "hint": "Number of covariates to keep with stop_rule n_features"
+            },
+            {
+              "parameter": "cv_folds",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 5,
+              "hint": "Folds of the repeated k-fold cross-validation inside the training samples"
+            },
+            {
+              "parameter": "cv_repeats",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 10,
+              "hint": "Repeats of the k-fold cross-validation"
+            },
+            {
+              "parameter": "test_size",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 0.3,
+              "hint": "Hash holdout, only used when the dataset has no bool is_test column; the test samples are never used"
+            },
+            {
+              "parameter": "indicator_transformation",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "Indicator transformation, as in regression_modeling (use the same as the following model)"
+            },
+            {
+              "parameter": "indicator_standardisation",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "Indicator standardisation, as in regression_modeling"
+            },
+            {
+              "parameter": "show_plot",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Show the cv r2 against the number of covariates"
+            },
+            {
+              "parameter": "save_plot",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Save that plot as {project_root_fp}/plot/{output_name}_selection.png"
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Stem of the reduced dataset ({output_name}.parquet + .json in project_root_fp); default {dataframe}_sel"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

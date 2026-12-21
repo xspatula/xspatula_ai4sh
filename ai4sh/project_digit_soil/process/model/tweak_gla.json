@@ -1,0 +1,53 @@
+{
+  "process": [
+    {
+      "process": "select_model_covariates",
+      "overwrite": false,
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/model/gla-activity-rate",
+        "dataframe": "enzyme_model",
+        "indicator_array": [
+          "gla activity rate"
+        ],
+        "covariate_array": [
+          "all"
+        ],
+        "regressor": "huber",
+        "model_parameters_fp": "./project_digit_soil/process/model/regressor_small_n.json",
+        "importance": "permutation",
+        "iterate": true,
+        "stop_rule": "cv_best",
+        "n_features": 0,
+        "cv_folds": 5,
+        "cv_repeats": 10,
+        "indicator_transformation": "./project_digit_soil/process/model/indicator_transformation_enzymes.json",
+        "show_plot": true,
+        "save_plot": true,
+        "output_name": "enzyme_model_sel"
+      }
+    },
+    {
+      "process": "regression_modeling",
+      "overwrite": false,
+      "parameters": {
+        "project_root_fp": "./project_digit_soil/data/model/gla-activity-rate",
+        "dataframe": "enzyme_model_sel",
+        "indicator_array": [
+          "gla activity rate"
+        ],
+        "covariate_array": [
+          "all"
+        ],
+        "regressor_array": [
+          "huber"
+        ],
+        "model_parameters_fp": "./project_digit_soil/process/model/regressor_small_n.json",
+        "traintest": true,
+        "kfold": false,
+        "show_feature_importance": true,
+        "show_permutation_importance": true,
+        "indicator_transformation": "./project_digit_soil/process/model/indicator_transformation_enzymes.json"
+      }
+    }
+  ]
+}

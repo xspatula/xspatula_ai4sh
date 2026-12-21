@@ -230,6 +230,8 @@ machine_learning/spectra_univariate_indicator_selection_v10_sql.json
 
 machine_learning/regression_models_v10_sql.json
 
+machine_learning/select_model_covariates_v10_sql.json
+
 machine_learning/predict_independent_v10_sql.json
 
 machine_learning/spectra_indicator_permutation_selection_v10_sql.json
