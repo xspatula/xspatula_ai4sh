@@ -8,7 +8,8 @@ used: every score is a repeated k-fold cross-validation (cv_folds x cv_repeats) 
 test score of the following regression_modeling run stays independent of the selection.
 
 Importance (importance):
-- permutation (default): out-of-fold permutation importance (r2 drop), pooled over the cross-validation folds
+- permutation (default): the drop in the r2 of the pooled out-of-fold predictions when a covariate is shuffled
+  within each held-out fold (pooled like the score, never r2 per fold)
 - model: |coefficient| (ols, huber, theil_sen), impurity importance (dectree, randfor) or PLS loadings, from a fit on
   all training samples; always >= 0, so only usable with iterate true
 
@@ -49,7 +50,6 @@ import matplotlib.pyplot as plt
 
 from sklearn.base import clone
 from sklearn.compose import TransformedTargetRegressor
-from sklearn.inspection import permutation_importance as sk_permutation_importance
 from sklearn.model_selection import RepeatedKFold
 from sklearn.pipeline import Pipeline
 
@@ -94,24 +94,39 @@ class Process_select_model_covariates(Process_regression_model):
         '''(mean, se, per-feature mean permutation importance or None) of a repeated k-fold cv on X[features].
 
         Per repeat: r2 of the pooled out-of-fold predictions, se from the per-sample squared errors (r2 of a fold of
-        a few samples is too noisy to score on). Permutation importance: per fold, on its held-out samples.'''
-        n = len(y)
+        a few samples is too noisy to score on). Permutation importance, pooled the same way: in every fold each
+        covariate of the held-out samples is shuffled (PERMUTATION_REPEATS times) and predicted; per repeat and
+        shuffle, the r2 of the pooled permuted out-of-fold predictions; importance = the mean drop from the r2.'''
+        n, k = len(y), len(features)
         pred = np.full((self.smc_repeats, n), np.nan)
-        parts = []
+        do_pi = self.smc_importance == 'permutation'
+        pred_pi = np.full((self.smc_repeats, k, PERMUTATION_REPEATS, n), np.nan) if do_pi else None
+        rng = np.random.default_rng(42)
         for i, (tr, te) in enumerate(self.smc_splits):
             model = make_model(features).fit(X.iloc[tr][features], y[tr])
             Xte = X.iloc[te][features]
-            pred[i // self.smc_folds, te] = model.predict(Xte)
-            if self.smc_importance == 'permutation':
-                parts.append(sk_permutation_importance(model, Xte, y[te], scoring='r2', n_repeats=PERMUTATION_REPEATS,
-                                                       random_state=42).importances)
+            rep = i // self.smc_folds
+            pred[rep, te] = model.predict(Xte)
+            if do_pi:
+                for j, col in enumerate(features):
+                    for r in range(PERMUTATION_REPEATS):
+                        Xp = Xte.copy()
+                        Xp[col] = rng.permutation(Xp[col].values)
+                        pred_pi[rep, j, r, te] = model.predict(Xp)
         sst = float(np.mean((y - y.mean()) ** 2))
+
+        def r2_of(p):
+            return 1.0 - float(np.mean((y - p) ** 2)) / sst if sst > 0 else 0.0
+
         r2, se = [], []
         for p in pred:
             e2 = (y - p) ** 2
-            r2.append(1.0 - float(e2.mean()) / sst if sst > 0 else 0.0)
+            r2.append(r2_of(p))
             se.append(float(e2.std(ddof=1) / np.sqrt(n) / sst) if sst > 0 else 0.0)
-        pi = np.concatenate(parts, axis=1).mean(axis=1) if parts else None
+        pi = None
+        if do_pi:
+            pi = np.array([np.mean([r2[rep] - r2_of(pred_pi[rep, j, r]) for rep in range(self.smc_repeats)
+                                    for r in range(PERMUTATION_REPEATS)]) for j in range(k)])
         return float(np.mean(r2)), float(np.mean(se)), pi
 
     def _Smc_model_importance(self, make_model, X, y, features, regressor_key):

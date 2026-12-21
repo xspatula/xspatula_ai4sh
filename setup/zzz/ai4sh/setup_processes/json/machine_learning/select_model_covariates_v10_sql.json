@@ -62,7 +62,7 @@
               "parameter_type": "text",
               "required": false,
               "default_value": "permutation",
-              "hint": "permutation (out-of-fold r2 drop, pooled over the cv folds) or model (|coefficient|, impurity or PLS loadings; never negative, so only with iterate true)"
+              "hint": "permutation (drop in the r2 of the pooled out-of-fold predictions when a covariate is shuffled within the held-out folds) or model (|coefficient|, impurity or PLS loadings; never negative, so only with iterate true)"
             },
             {
               "parameter": "iterate",
