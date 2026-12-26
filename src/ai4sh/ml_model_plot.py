@@ -139,7 +139,8 @@ def Draw_scatter(ax, obs, pred, model_key, indicator, mode_label, metrics, regr_
 
 def Draw_importance(ax, ax_cv, importances, wavelengths, model_key, indicator, label, color='steelblue',
                     compact=False):
-    '''Bars per spectral feature in ax; covariates (cv:... names), if any, in ax_cv.'''
+    '''Bars per spectral feature in ax; covariates (cv:... names), if any, in ax_cv. ax is None for a covariate-only
+    model: the covariate panel then carries the title, and no empty wavelength axis is drawn.'''
     imp_arr = np.asarray(importances)
     is_cov  = np.array([isinstance(w, str) for w in wavelengths], dtype=bool)
     wl_arr  = np.asarray([w for w in wavelengths if not isinstance(w, str)], dtype=float)
@@ -155,6 +156,13 @@ def Draw_importance(ax, ax_cv, importances, wavelengths, model_key, indicator, l
         ax_cv.set_title(common or 'Covariates', fontsize=8 if compact else 9)
         if compact:
             ax_cv.tick_params(axis='x', labelsize=7)
+
+    if ax is None:
+        if ax_cv is not None:
+            title = ('Importance [%s]: %s — %s' if compact else 'Feature importance [%s]: %s — %s') % (
+                label, model_key, indicator)
+            ax_cv.set_title(title, fontsize=9 if compact else None)
+        return
 
     if len(wl_arr):
         bar_w = max(1, (wl_arr[1] - wl_arr[0]) * 0.8) if len(wl_arr) > 1 else 5
@@ -216,7 +224,11 @@ def Plot_scatter(obs, pred, model_key, indicator, mode_label, metrics, regr_sym_
 
 def Plot_importance(importances, wavelengths, model_key, indicator, label, color='steelblue'):
     '''Bars per spectral feature; covariates (cv:... names), if any, in a second panel.'''
-    if any(isinstance(w, str) for w in wavelengths):
+    n_cov = sum(isinstance(w, str) for w in wavelengths)
+    if n_cov == len(wavelengths):   # covariates only: no wavelength panel
+        fig, ax_cv = plt.subplots(figsize=(5, max(3, n_cov * 0.3)))
+        ax = None
+    elif n_cov:
         fig, (ax, ax_cv) = plt.subplots(1, 2, figsize=(12, 3), gridspec_kw={'width_ratios': [3, 1]})
     else:
         fig, ax = plt.subplots(figsize=(9, 3))
@@ -346,7 +358,11 @@ def _Expanded_columns(columns, modes):
 
 
 def _Width(panel, layout):
-    return layout['importance_width'] if panel['type'] == 'importance' else 1
+    '''Units of a panel: importance_width for a feature importance panel with spectral features; 1 for the others,
+    and for a covariate-only importance panel (it has no wavelength axis, only the covariate bars).'''
+    if panel['type'] != 'importance' or all(isinstance(f, str) for f in panel.get('features', [])):
+        return 1
+    return layout['importance_width']
 
 
 def _Pack(panels, layout, max_units):
@@ -424,7 +440,9 @@ def Plot_grid(panels, layout, indicators, regressors, regr_sym_D, tgt_sym_D, tit
                 Draw_scatter(fig.add_subplot(cell), p['obs'], p['pred'], p['regressor'], p['indicator'], label,
                              p['metrics'], regr_sym_D, tgt_sym_D, compact=True)
             elif p['type'] == 'importance':
-                if any(isinstance(f, str) for f in p['features']):
+                if all(isinstance(f, str) for f in p['features']):   # covariates only: no wavelength axis
+                    ax, ax_cv = None, fig.add_subplot(cell)
+                elif any(isinstance(f, str) for f in p['features']):
                     sub = cell.subgridspec(1, 2, width_ratios=[3, 1])
                     ax, ax_cv = fig.add_subplot(sub[0]), fig.add_subplot(sub[1])
                 else:
