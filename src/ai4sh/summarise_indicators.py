@@ -264,8 +264,13 @@ class Summarise_indicators_mixin:
 
             row['listed_in_campaign_xlsx'] = ', '.join(node['listed_in_campaign_xlsx'])
 
-            # Paste-ready for campaign.xlsx: the aliases of the provisions with data, comma separated as in the xlsx
-            with_data = [n for n, v in self._Si_provisions(node_logs).items() if v['n_samples']]
+            # Paste-ready for campaign.xlsx: the aliases of the provisions with data, plus the listed ones that have an
+            # observation log without data (data perhaps not imported yet), comma separated as in the xlsx; the same
+            # rule as corrected_provision_array of check_campaign_provision
+            listed = node['listed_in_campaign_xlsx']
+
+            with_data = [n for n, v in self._Si_provisions(node_logs).items()
+                         if v['n_samples'] or (n in listed and v['n_observation_logs'])]
 
             node['provision_id__provision_name_array'] = row['provision_id__provision_name_array'] = ','.join(
                 self.si_alias_D.get(n, n) for n in with_data)
@@ -572,7 +577,8 @@ class Summarise_indicators_mixin:
                 sub, Alias(name), v['n_observation_logs'], v['n_samples'], top_only, flag))
 
         if 'provision_id__provision_name_array' in node:
-            print('%spaste into campaign.xlsx provision_id__provision_name_array (provisions with data):\n%s    %s' % (
+            print('%spaste into campaign.xlsx provision_id__provision_name_array (provisions with data, and listed ones '
+                  'with an observation log):\n%s    %s' % (
                 sub, sub, node['provision_id__provision_name_array']))
 
         if 'samples_missing' in node and node['samples_missing']:

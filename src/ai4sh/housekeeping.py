@@ -221,7 +221,7 @@ class Process_housekeeping(Process_search):
         print('\n    %d changes to observation.campaign_provision; answer y (yes), n (no), a (yes to all), q (stop)'
               % len(changes))
 
-        done, yes_all = {'remove': 0, 'add': 0}, False
+        done, yes_all, changed = {'remove': 0, 'add': 0}, False, {}
 
         for action, r, name, reason in changes:
 
@@ -256,14 +256,35 @@ class Process_housekeeping(Process_search):
 
             done[action] += 1
 
+            changed.setdefault(r['campaign_id'], {'remove': set(), 'add': set()})[action].add(name)
+
             print('        ✅ %s' % label)
 
         print('\n    %d removed, %d added in observation.campaign_provision' % (done['remove'], done['add']))
 
-        if done['remove'] or done['add']:
+        if not (done['remove'] or done['add']):
+            return
 
-            print('    ⚠️  Update campaign.xlsx too (paste the corrected provision_id__provision_name_array above):'
-                  '\n        a re-import of the campaign metadata with overwrite adds the old listed provisions back.')
+        # The lists as they now are in the database, for campaign.xlsx (a re-import with overwrite would add the old
+        # listed provisions back, as the import may not delete them)
+        print('    ⚠️  Update campaign.xlsx too - paste for each changed campaign (matches the database now):')
+
+        for r in results:
+
+            if r['campaign_id'] not in changed:
+                continue
+
+            listed_now = {p['provision'] for p in r['provisions'] if p['listed']} - changed[r['campaign_id']]['remove'] \
+                | changed[r['campaign_id']]['add']
+
+            alias = {p['provision']: p['alias'] for p in r['provisions']}
+
+            limited_now = {p['provision'] for p in r['provisions'] if p['depth_limited']} - \
+                changed[r['campaign_id']]['remove']
+
+            print('        %s\n            provision_id__provision_name_array: %s\n            depth_limited_provision_array:      %s'
+                  % (r['campaign'], ','.join(alias[n] for n in sorted(listed_now)),
+                     ','.join(alias[n] for n in sorted(limited_now & listed_now))))
 
     def _Ccp_campaign(self, c, listed, limits, with_data_D, profile_D, deeper_sl, alias_D):
         '''The check of one campaign.'''
@@ -306,7 +327,8 @@ class Process_housekeeping(Process_search):
             p = provisions.get(name, {'n_observation_logs': 0, 'n_logs_with_data': 0, 'samples': set(),
                                       'sampling_logs': set()})
 
-            top = [s for s in p['samples'] if profile_D.get(s, (None, None))[0] == 0]
+            # Top layer = profile_min 0 or no profile (the same rule as summarise_indicators)
+            top = [s for s in p['samples'] if profile_D.get(s, (None, None))[0] in (None, 0)]
 
             below = [s for s in p['samples'] if (profile_D.get(s, (None, None))[0] or 0) > 0]
 
@@ -343,12 +365,22 @@ class Process_housekeeping(Process_search):
 
             out.append(row)
 
-        # Corrected lists: the applied provisions; the limited ones that are applied and have no data below the top
-        corrected = [alias_D.get(n, n) for n in sorted(applied)]
+        # Corrected lists: the applied provisions, plus the listed ones that have an observation log without data
+        # (data perhaps not imported yet - remove those by hand or with apply); the depth limits of the kept
+        # provisions that have no data below the top layer
+        pending = sorted(n for n in set(listed) - applied if provisions.get(n, {}).get('n_observation_logs'))
+
+        kept = applied | set(pending)
+
+        corrected = [alias_D.get(n, n) for n in sorted(kept)]
 
         below_names = {n for n, _ in issues['limited_below_top']}
 
-        corrected_limited = [alias_D.get(n, n) for n in sorted(set(limits) & applied - below_names)]
+        corrected_limited = [alias_D.get(n, n) for n in sorted(set(limits) & kept - below_names)]
+
+        left_out = {'listed, no observation log': sorted(set(listed) - kept),
+                    'depth limit, data below the top layer': sorted(set(limits) & below_names),
+                    'depth limit, provision left out': sorted(set(limits) - kept)}
 
         depth_values = sorted({v for v in limits.values() if v is not None})
 
@@ -359,7 +391,9 @@ class Process_housekeeping(Process_search):
                 'observation_logs_without_data': sorted(empty_logs),
                 'suggested_depth_limited': [alias_D.get(n, n) for n in suggested_limited],
                 'corrected_provision_array': ','.join(corrected),
-                'corrected_depth_limited_provision_array': ','.join(corrected_limited), 'provisions': out}
+                'corrected_depth_limited_provision_array': ','.join(corrected_limited),
+                'kept_listed_with_empty_logs': pending, 'left_out': {k: v for k, v in left_out.items() if v},
+                'provisions': out}
 
     # ---- Print and save ----
 
@@ -407,6 +441,13 @@ class Process_housekeeping(Process_search):
             print('%spaste provision_id__provision_name_array: %s' % (sub, r['corrected_provision_array']))
 
             print('%spaste depth_limited_provision_array:      %s' % (sub, r['corrected_depth_limited_provision_array']))
+
+            if r['kept_listed_with_empty_logs']:
+                print('%s    kept although without data (observation log exists, data perhaps not imported yet): %s' % (
+                    sub, ', '.join(r['kept_listed_with_empty_logs'])))
+
+            for why, names in r['left_out'].items():
+                print('%s    left out (%s): %s' % (sub, why, ', '.join(names)))
 
     def _Ccp_save(self, rec, report_D, results, rows):
         '''Save the report as json and xlsx under output_root_fp/housekeeping/{tag}/.'''
