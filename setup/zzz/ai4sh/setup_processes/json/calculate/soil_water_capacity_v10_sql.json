@@ -160,6 +160,18 @@
               }
             },
             {
+              "parameter": "short_steady_points",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 4,
+              "hint": "Short test (short_min_pours <= pours < min_pours): the steady-state line and nRMSE on its last k pours (3 to all). Default 4 = all pours of a short test (with min_pours 5). With 3, a 4-pour test may pass on its last 3 pours; it is then flagged uncertain, also stating whether it fails on the default 4",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
               "parameter": "short_max_nrmse",
               "parameter_type": "float",
               "required": false,

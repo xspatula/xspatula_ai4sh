@@ -212,7 +212,8 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
             if value not in ('', None):
                 settings_D[key] = float(value)
 
-        for key in ('steady_points', 'steady_min_points', 'transient_min_points', 'min_pours', 'short_min_pours'):
+        for key in ('steady_points', 'steady_min_points', 'transient_min_points', 'min_pours', 'short_min_pours',
+                    'short_steady_points'):
 
             value = self._Param(key, settings_D[key])
 

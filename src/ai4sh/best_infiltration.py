@@ -45,6 +45,9 @@ SETTINGS_D = {'variant': 'best-steady',      # 'best-steady' | 'best-slope'
               'psd_classes': 'all',         # 'all' (five classes) | 'three' (clay, silt, sand)
               'min_pours': 5,               # fewer pours: no BEST fit (only porosity, theta_s, n, m, two-term fit) ...
               'short_min_pours': 3,         # ... unless >= short_min_pours and the linear fit on all pours has
+              'short_steady_points': 4,     # short test: the steady line on its last k pours (at most all; >= 3).
+                                            # 4 = all pours of a short test (with min_pours 5). Fewer (3): a test
+                                            # passing only on the shorter tail is flagged as such (uncertain)
               'short_max_nrmse': 0.06,      # nRMSE <= short_max_nrmse: BEST on all pours, results flagged uncertain
                                             # (0 = off). nRMSE = RMSE / depth of one pour. Loennstorp 2026-12-16:
                                             # full tests 0.007-0.029; 0.06 passes 5-a (0.052), 79-d, 80-d, not
@@ -473,25 +476,52 @@ def Run_best(test_D, fractions_D, settings_D=None):
 
     if len(t) < set_D['min_pours']:
 
+        # Short test: the steady line on its last k_short pours (default 4 = all pours of a short test, so no
+        # transient point is left out). The default tail is the reference: a test that passes only on a shorter tail
+        # (short_steady_points < 4) is flagged as such
+        k_default = min(SETTINGS_D['short_steady_points'], len(t))
+
+        k_short = max(3, min(int(set_D.get('short_steady_points') or k_default), len(t)))
+
+        if len(t) >= 3:
+
+            nrmse = Steady_nrmse(t, infiltration, k_short, pour_mm)
+
+            diag_D.update(steady_nrmse=nrmse, short_steady_points=k_short)
+
         short_ok = (set_D['short_max_nrmse'] and len(t) >= max(set_D['short_min_pours'], 3)
                     and nrmse <= set_D['short_max_nrmse'])
 
         if short_ok:
 
-            # Steady state on all pours (no transient point is left out); results flagged uncertain
-            run_set_D = dict(set_D, steady_points=len(t))
+            run_set_D = dict(set_D, steady_points=k_short)
 
             diag_D['uncertain'] = True
 
-            diag_D['flags'].append('short test (%s < %s pours), nRMSE %.3f <= %s: BEST on all pours, uncertain' % (
-                len(t), set_D['min_pours'], nrmse, set_D['short_max_nrmse']))
+            if k_short == len(t):
+
+                diag_D['flags'].append('short test (%s < %s pours), nRMSE %.3f <= %s: BEST on all pours, uncertain' % (
+                    len(t), set_D['min_pours'], nrmse, set_D['short_max_nrmse']))
+
+            else:
+
+                nrmse_default = Steady_nrmse(t, infiltration, k_default, pour_mm)
+
+                diag_D['steady_nrmse_default'] = nrmse_default
+
+                passes = nrmse_default <= set_D['short_max_nrmse']
+
+                diag_D['flags'].append(
+                    'short test (%s < %s pours), steady state on the last %s pours, nRMSE %.3f <= %s%s: uncertain' % (
+                        len(t), set_D['min_pours'], k_short, nrmse, set_D['short_max_nrmse'],
+                        '' if passes else ' (fails on the last %s: nRMSE %.3f)' % (k_default, nrmse_default)))
 
             best_D = Best(t, infiltration, test_D['theta_0'], theta_s, n, m, eta,
                           test_D['ring_diameter_cm'] * 10.0 / 2.0, run_set_D)
 
         else:
-            best_D = {'flags': ['too few pours for BEST (%s < %s; nRMSE %.3f, short limit %s)' % (
-                len(t), set_D['min_pours'], nrmse, set_D['short_max_nrmse'])]}
+            best_D = {'flags': ['too few pours for BEST (%s < %s; nRMSE %.3f on the last %s, short limit %s)' % (
+                len(t), set_D['min_pours'], nrmse, k_short, set_D['short_max_nrmse'])]}
 
     else:
         best_D = Best(t, infiltration, test_D['theta_0'], theta_s, n, m, eta,
