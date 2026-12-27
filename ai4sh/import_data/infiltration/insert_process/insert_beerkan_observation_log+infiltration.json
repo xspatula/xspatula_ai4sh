@@ -17,6 +17,42 @@
         "tabular_data_path": "import_data/infiltration/excel/se_beerkan_infiltration_tg.xlsx",
         "dst_path": "import_data/infiltration/insert_process/staging"
       }
+    },
+    {
+      "process": "insert_tabular_data",
+      "overwrite": true,
+      "parameters": {
+        "process": "manage_beerkan_observation",
+        "tabular_data_path": "import_data/infiltration/excel/fi_beerkan_infiltration_tg.xlsx",
+        "dst_path": "import_data/infiltration/insert_process/staging"
+      }
+    },
+    {
+      "process": "insert_tabular_data",
+      "overwrite": true,
+      "parameters": {
+        "process": "manage_beerkan_observation",
+        "tabular_data_path": "import_data/infiltration/excel/hr_beerkan_infiltration_tg.xlsx",
+        "dst_path": "import_data/infiltration/insert_process/staging"
+      }
+    },
+    {
+      "process": "insert_tabular_data",
+      "overwrite": true,
+      "parameters": {
+        "process": "manage_beerkan_observation",
+        "tabular_data_path": "import_data/infiltration/excel/nl_beerkan_infiltration_tg.xlsx",
+        "dst_path": "import_data/infiltration/insert_process/staging"
+      }
+    },
+    {
+      "process": "insert_tabular_data",
+      "overwrite": true,
+      "parameters": {
+        "process": "manage_beerkan_observation",
+        "tabular_data_path": "import_data/infiltration/excel/gr_beerkan_infiltration_tg.xlsx",
+        "dst_path": "import_data/infiltration/insert_process/staging"
+      }
     }
   ]
 }
