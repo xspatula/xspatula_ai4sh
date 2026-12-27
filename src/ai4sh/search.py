@@ -20,6 +20,8 @@ import pandas as pd
 # Application package imports
 from src.lib.pilot import Get_project_path
 
+from src.utils.json_read_write import Dump_json
+
 from src.ai4sh.select import Process_select
 
 from src.ai4sh.summarise_indicators import Summarise_indicators_mixin
@@ -39,6 +41,10 @@ class Process_search(Summarise_indicators_mixin, Process_select):
         elif process == 'summarise_indicators':
 
             self._Summarise_indicators()
+
+        elif process == 'search_observation_values':
+
+            self._Search_observation_values()
 
         else:
             raise ValueError('Unknown search process: %s' % process)
@@ -144,3 +150,158 @@ class Process_search(Summarise_indicators_mixin, Process_select):
         df.to_csv(csv_fpn, index=False)
 
         print('    Saved: %s' % csv_fpn)
+
+    def _Search_observation_values(self):
+        '''List the observed values (scalar observation measurements) below a dataset, campaign, sampling_log or
+        observation_log: dataset, campaign, sampling_log, observation_log, provision, indicator, value, unit, sample,
+        subsample, replicate, standard_deviation, uncertain, below_dl. Arrays (spectra), classifications and eDNA are
+        not listed.
+
+        Give the lowest level wanted; the levels above it are looked up (as summarise_indicators). provision_array,
+        indicator_array and sample_array are optional filters (empty = all). Prints per observation log a summary per
+        indicator (unit, n, mean, min, max, n with sd, n uncertain) and, for a calculated log, its provenance. Saved
+        as {output_name}.json and/or .xlsx (sheets values and summary) under output_root_fp/observation/values/{top
+        tag}/. For checking what an insert stored, e.g. the calculated soil water capacity results.
+        '''
+        output_format = str(self._Param('output_format', 'both')).lower()
+
+        if output_format not in ('json', 'xlsx', 'both'):
+
+            print('    ❌ ERROR: output_format must be one of json, xlsx, both, got <%s>' % output_format)
+
+            return
+
+        top = self._Si_resolve_top()
+
+        if not top:
+            return
+
+        top_level, top_rec, given_D = top
+
+        indicators = [i.lower() for i in self._Parse_array('indicator_array')]
+
+        provisions = [p.lower() for p in self._Parse_array('provision_array')]
+
+        samples = [s.lower() for s in self._Parse_array('sample_array')]
+
+        recs = self.pg_ai4sh_C._Retrieve_scope_values(top_level, top_rec[0], self.pg_session_C, indicators,
+                                                      provisions, samples)
+
+        columns = ['dataset', 'campaign', 'sampling_log', 'observation_log_id', 'observation_log', 'provision',
+                   'indicator', 'value', 'unit', 'sample', 'subsample', 'replicate', 'standard_deviation',
+                   'uncertain', 'below_dl']
+
+        df = pd.DataFrame(recs, columns=columns)
+
+        # A level given above the top must contain the top (e.g. campaign + sampling_log)
+        if len(given_D) > 1:
+
+            cols = ['dataset_id', 'dataset', 'dataset_tag', 'campaign_id', 'campaign', 'campaign_tag',
+                    'sampling_log_id', 'sampling_log', 'sampling_log_tag', 'observation_log_id', 'observation_log',
+                    'observation_log_tag', 'provision', 'provision_tag']
+
+            logs = [dict(zip(cols, r)) for r in self.pg_ai4sh_C._Retrieve_summary_logs(
+                top_level, top_rec[0], self.pg_session_C)]
+
+            if not self._Si_check_given(logs, given_D):
+                return
+
+        for label, wanted, col in (('indicator', indicators, 'indicator'), ('provision', provisions, 'provision'),
+                                   ('sample', samples, 'sample')):
+
+            if wanted:
+
+                print('    %s filter: %s -> found %s' % (label, wanted, sorted(set(df[col]))))
+
+        if df.empty:
+
+            print('    ⚠️  No observation values found below %s %s' % (top_level, top_rec[1]))
+
+            return
+
+        algorithms_D = self.pg_ai4sh_C._Retrieve_log_algorithms(sorted(set(df['observation_log_id'])),
+                                                                self.pg_session_C)
+
+        df['calculated'] = [('%s %s' % algorithms_D[i][:2]) if i in algorithms_D else ''
+                            for i in df['observation_log_id']]
+
+        # ---- Summary per observation log and indicator ----
+        summary = df.groupby(['observation_log', 'provision', 'indicator', 'unit'], dropna=False, sort=False).agg(
+            n=('value', 'size'), mean=('value', 'mean'), min=('value', 'min'), max=('value', 'max'),
+            n_sd=('standard_deviation', 'count'), n_uncertain=('uncertain', lambda v: int(v.fillna(False).sum())),
+            n_samples=('sample', 'nunique')).reset_index()
+
+        print('    %d values, %d samples, %d observation logs below %s %s' % (
+            len(df), df['sample'].nunique(), df['observation_log'].nunique(), top_level, top_rec[1]))
+
+        with pd.option_context('display.max_rows', None, 'display.max_columns', None, 'display.width', 250,
+                               'display.float_format', '{:.4g}'.format):
+
+            for log, part in summary.groupby('observation_log', sort=False):
+
+                calc = df.loc[df['observation_log'] == log, 'calculated'].iloc[0]
+
+                print('\n    %s%s' % (log, ('   (calculated: %s)' % calc) if calc else ''))
+
+                print(part.drop(columns=['observation_log', 'provision']).to_string(index=False))
+
+        # ---- Save ----
+        output_root_fp = self._Param('output_root_fp', './data')
+
+        if not os.path.isabs(output_root_fp):
+            output_root_fp = Get_project_path(self.project_root_FP, output_root_fp)
+
+        out_dir = os.path.join(output_root_fp, 'observation', 'values', top_rec[2] or top_rec[1])
+
+        output_name = self._Param('output_name', 'default')
+
+        if output_name in ('', 'default'):
+
+            name = 'values'
+
+            for wanted in (provisions, indicators, samples):
+
+                if wanted:
+                    name += '__' + '+'.join(wanted)
+
+            output_name = re.sub(r'[^a-z0-9._+-]+', '-', name)[:120].strip('-')
+
+        values = df.drop(columns=['observation_log_id'])
+
+        os.makedirs(out_dir, exist_ok=True)
+
+        targets = []
+
+        if output_format in ('json', 'both'):
+            targets.append(os.path.join(out_dir, '%s.json' % output_name))
+
+        if output_format in ('xlsx', 'both'):
+            targets.append(os.path.join(out_dir, '%s.xlsx' % output_name))
+
+        for fpn in targets:
+
+            if os.path.exists(fpn) and not self.process_S.process.overwrite:
+
+                print('    File exists, not overwritten: %s' % fpn)
+
+                continue
+
+            if fpn.endswith('.json'):
+
+                query_D = {'top_level': top_level, top_level: top_rec[1], 'provision_array': provisions,
+                           'indicator_array': indicators, 'sample_array': samples}
+
+                Dump_json(fpn, {'query': query_D,
+                                'summary': summary.astype(object).where(summary.notna(), None).to_dict('records'),
+                                'values': values.astype(object).where(values.notna(), None).to_dict('records')},
+                          indent=2)
+
+            else:
+
+                with pd.ExcelWriter(fpn) as writer:
+
+                    values.to_excel(writer, sheet_name='values', index=False)
+
+                    summary.to_excel(writer, sheet_name='summary', index=False)
+
+            print('    Saved: %s' % fpn)

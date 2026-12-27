@@ -191,6 +191,8 @@ search/search_sample_observations_v10_sql.json
 
 search/summarise_indicators_v10_sql.json
 
+search/search_observation_values_v10_sql.json
+
 ### HOUSEKEEPING ###
 
 housekeeping/housekeeping_v10_sql.json

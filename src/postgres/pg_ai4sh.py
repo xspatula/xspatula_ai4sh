@@ -1509,6 +1509,67 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql, params) or []
 
+    def _Retrieve_scope_values(self, level, record_id, pg_session_C, indicators=None, provisions=None, samples=None):
+        '''Return the scalar observation measurements below one dataset, campaign, sampling_log or observation_log
+        (level, record_id), optionally only for the indicators (name or alias), provisions (name, alias or tag) and
+        samples (name or tag) given; empty lists = all.
+
+        One row per measurement: (dataset, campaign, sampling_log, observation_log id, observation_log, provision,
+        indicator, value, unit, sample, subsample, replicate, standard_deviation, uncertain, below_dl). The unit is
+        the one the provision records the indicator in (provision_indicator).
+        '''
+        level_col = {'dataset': 'OD.id', 'campaign': 'OC.id', 'sampling_log': 'OSL.id',
+                     'observation_log': 'OOL.id'}[level]
+
+        sql = 'SELECT OD.name, OC.name, OSL.name, OOL.id, OOL.name, OUP.name, OUI.name, OOM.value, OUU.name, \
+                OS.name, OO.subsample, OO.replicate, OOM.standard_deviation, OOM.uncertain, OOM.below_dl \
+            FROM observation.dataset AS OD \
+            INNER JOIN observation.campaign AS OC ON OC.dataset_id = OD.id \
+            INNER JOIN observation.sampling_log AS OSL ON OSL.campaign_id = OC.id \
+            INNER JOIN observation.observation_log AS OOL ON OOL.sampling_log_id = OSL.id \
+            INNER JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
+            INNER JOIN observation.observation AS OO ON OO.observation_log_id = OOL.id \
+            INNER JOIN observation.sample AS OS ON OS.id = OO.sample_id \
+            INNER JOIN observation.observation_measurement AS OOM ON OOM.observation_id = OO.id \
+            INNER JOIN observation_utility.indicator AS OUI ON OUI.id = OOM.indicator_id \
+            LEFT JOIN observation_utility.provision_indicator AS OUPI \
+                ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
+            LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            WHERE %s = %%s' % level_col
+
+        params = [int(record_id)]
+
+        if indicators:
+            sql += ' AND (OUI.name = ANY(%s) OR OUI.alias = ANY(%s))'
+            params += [list(indicators)] * 2
+
+        if provisions:
+            sql += ' AND (OUP.name = ANY(%s) OR OUP.alias = ANY(%s) OR OUP.tag = ANY(%s))'
+            params += [list(provisions)] * 3
+
+        if samples:
+            sql += ' AND (OS.name = ANY(%s) OR OS.tag = ANY(%s))'
+            params += [list(samples)] * 2
+
+        sql += ' ORDER BY OC.name, OSL.name, OOL.name, OS.name, OO.subsample, OO.replicate, OUI.name;'
+
+        return pg_session_C._Execute_search_all_sql(sql, params) or []
+
+    def _Retrieve_log_algorithms(self, log_ids, pg_session_C):
+        '''Return {observation_log_id: (algorithm_software, algorithm_version, calculated_at)} for the calculated logs
+        among log_ids (empty if the provenance table does not exist).'''
+
+        if not log_ids or not pg_session_C._Execute_search_single_sql(
+                "SELECT to_regclass('observation.observation_log_algorithm') IS NOT NULL;")[0]:
+            return {}
+
+        recs = pg_session_C._Execute_search_all_sql(
+            'SELECT observation_log_id, algorithm_software, algorithm_version, calculated_at \
+            FROM observation.observation_log_algorithm WHERE observation_log_id = ANY(%s);',
+            [[int(i) for i in log_ids]]) or []
+
+        return {r[0]: r[1:] for r in recs}
+
     # ---- Indicator summary and campaign provision housekeeping ----
 
     def _Retrieve_summary_logs(self, level, record_id, pg_session_C):

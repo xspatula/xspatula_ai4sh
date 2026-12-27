@@ -1026,34 +1026,85 @@ class Process_import_JSON(Get_schema_table):
         # Calculated results (the observation log has a provenance row) written with overwrite (replace_calculated):
         # the measurements of this observation are replaced, so new values, standard deviations and flags are stored
         # and indicators a re-run no longer gives do not linger. Deletes are recorded by the audit triggers.
+        # The delete and the inserts run in one transaction (the connection is autocommit, so BEGIN/COMMIT are
+        # explicit): if any insert fails, the old measurements are kept. An observation is replaced once per run, so
+        # a second file row for the same observation adds to the first instead of deleting it.
+        replace = False
+
         if table == 'observation_measurement' and self.process_S.process.overwrite and core_query_D.get('observation_id') \
                 and self.pg_ai4sh_C._Is_calculated_observation(core_query_D['observation_id'], self.pg_session_C):
 
-            n = self.pg_ai4sh_C._Delete_observation_measurements(core_query_D['observation_id'], self.pg_session_C)
+            replaced = getattr(self.pg_session_C, 'calculated_observations_replaced', None)
 
-            if self.verbose > 1:
-                print('      replaced %s measurements of calculated observation %s' % (n, core_query_D['observation_id']))
+            if replaced is None:
 
-        for key in at_params_D:
+                replaced = self.pg_session_C.calculated_observations_replaced = set()
 
-            sql_query_D = deepcopy(core_query_D)
-    
-            sql_query_D.update(at_params_D[key])
+            if core_query_D['observation_id'] not in replaced:
 
-            if isinstance(at_params_D[key]['value'], list):
+                replace = True
 
-                if not self._Check_provision_array(provision_name, len(at_params_D[key]['value'])):
+                replaced.add(core_query_D['observation_id'])
 
-                    return None
+                self.pg_session_C.cursor.execute('BEGIN;')
 
-                array_table = '%s_array' %(table)
+                n = self.pg_ai4sh_C._Delete_observation_measurements(core_query_D['observation_id'], self.pg_session_C)
 
-                self._Insert(sql_query_D, schema, array_table, 'at record')
+        ok = True
 
-            else:
+        try:
 
-                self._Insert(sql_query_D, schema, table, 'at record')
+            for key in at_params_D:
 
+                sql_query_D = deepcopy(core_query_D)
+
+                sql_query_D.update(at_params_D[key])
+
+                if isinstance(at_params_D[key]['value'], list):
+
+                    if not self._Check_provision_array(provision_name, len(at_params_D[key]['value'])):
+
+                        ok = False
+
+                        break
+
+                    array_table = '%s_array' %(table)
+
+                    self._Insert(sql_query_D, schema, array_table, 'at record')
+
+                else:
+
+                    if not self._Insert(sql_query_D, schema, table, 'at record') and replace:
+
+                        ok = False
+
+                        break
+
+        except Exception:
+
+            ok = False
+
+            raise
+
+        finally:
+
+            if replace:
+
+                if ok:
+
+                    self.pg_session_C.cursor.execute('COMMIT;')
+
+                    if self.verbose > 1:
+                        print('      replaced %s measurements of calculated observation %s' % (n, core_query_D['observation_id']))
+
+                else:
+
+                    self.pg_session_C.cursor.execute('ROLLBACK;')
+
+                    self._Report_failure('.  ❌ ERROR: replacing the measurements of calculated observation %s failed; '
+                                         'the old measurements are kept' % core_query_D['observation_id'])
+
+        return True if ok else None
 
     def _Check_provision_array(self, provision_name, value_len):
 

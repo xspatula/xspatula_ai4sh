@@ -1,0 +1,22 @@
+{
+  "process": [
+    {
+      "process": "search_observation_values",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "observation_log": "",
+        "provision_array": [
+          "euptfv2 xspatula"
+        ],
+        "indicator_array": "",
+        "sample_array": "",
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "default"
+      }
+    }
+  ]
+}

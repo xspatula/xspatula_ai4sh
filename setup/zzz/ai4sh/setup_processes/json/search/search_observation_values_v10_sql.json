@@ -1,0 +1,133 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "search_data",
+        "process": "search_observation_values",
+        "min_user_stratum": 1,
+        "title": "Search observation values",
+        "label": "List the observed values (scalar measurements) below a dataset, campaign, sampling log or observation log: dataset, campaign, sampling_log, observation_log, provision, indicator, value, unit, sample, standard deviation and flags, optionally for lists of provisions, indicators and samples; printed as a summary per observation log and saved as json and/or xlsx."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "dataset",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name, tag or alias of the dataset to search; give the lowest level wanted (dataset, campaign, sampling_log or observation_log) - the parents are looked up",
+              "schema_table": {
+                "schema": "observation",
+                "table": "dataset",
+                "write": false
+              }
+            },
+            {
+              "parameter": "campaign",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name, tag or alias of the campaign to search (optional if sampling_log or observation_log is given)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "campaign",
+                "write": false
+              }
+            },
+            {
+              "parameter": "sampling_log",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name or tag of the sampling log to search, e.g. ai4sh-se-loennstorp 2024",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sampling_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "observation_log",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name or tag of the observation log to search, e.g. ai4sh-se-loennstorp 2024@ai4sh agrolab#ds2",
+              "schema_table": {
+                "schema": "observation",
+                "table": "observation_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "provision_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: provisions (name, alias or tag) to list, e.g. [best-steady xspatula, euptfv2 xspatula]; empty = all provisions",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "indicator_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: indicator names or aliases to list; empty = all indicators",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "indicator",
+                "write": false
+              }
+            },
+            {
+              "parameter": "sample_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: sample names or tags to list; empty = all samples",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "output_format",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "both",
+              "hint": "json, xlsx (sheets values and summary) or both"
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data",
+              "hint": "Root directory (relative to the project root); saved under observation/values/{top tag}/"
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Name of the json/xlsx; default = values followed by __provisions, __indicators and __samples when filters are set",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
