@@ -94,10 +94,16 @@ SUMMARY_KINDS = [
      'log': 'OO.observation_log_id', 'sample': 'OO.sample_id', 'obs': 'OO.id',
      'indicator': "'macrofauna'::text", 'unit': 'NULL::text', 'missing': None, 'join': ''},
     # Beerkan tests refer to the observation log and sample directly, not through observation.observation
-    {'kind': 'beerkan', 'table': 'infiltration_beerkan', 'join_obs': '',
-     'log': 'X.observation_log_id', 'sample': 'X.sample_id', 'obs': 'X.id',
+    {'kind': 'beerkan', 'table': 'infiltration_beerkan', 'join_obs': '', 'requires': {'observation_log_id', 'sample_id'},
+     'via_observation_fallback': True, 'log': 'X.observation_log_id', 'sample': 'X.sample_id', 'obs': 'X.id',
      'indicator': "'beerkan infiltration'::text", 'unit': 'NULL::text', 'missing': None, 'join': ''},
 ]
+
+# Landscape observations (landscape.<name>_observation, e.g. landuse, landcover, biogeo16 in LUCAS) refer to the
+# observation log and a geolocation, not a sample: the samples are those of the log's sampling log at that
+# geolocation (observation.sample_geotag). Found at run time by _Summary_kinds; the pseudo-indicator is <name>.
+_LANDSCAPE_SAMPLE_JOIN = ' INNER JOIN observation.sample_geotag AS OSGT ON OSGT.geolocation_id = X.geolocation_id \
+    INNER JOIN observation.sample AS OS ON OS.id = OSGT.sample_id AND OS.sampling_log_id = OOL.sampling_log_id'
 
 
 class PG_manage_AI4SH:
@@ -1503,12 +1509,57 @@ class PG_manage_AI4SH:
         return pg_session_C._Execute_search_all_sql(sql, [int(record_id)]) or []
 
     def _Summary_kinds(self, pg_session_C):
-        '''The SUMMARY_KINDS whose table exists in the observation schema.'''
+        '''The SUMMARY_KINDS whose table exists in the observation schema, adapted to the table's columns: a table
+        that refers to the observation (observation_id) instead of the observation log and sample directly (e.g. an
+        older infiltration_beerkan) is joined through observation.observation; a table lacking a column the kind
+        needs (indicator_id, value) is skipped.'''
 
-        tables = {r[0] for r in pg_session_C._Execute_search_all_sql(
-            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'observation';") or []}
+        cols_D = {}
 
-        return [k for k in SUMMARY_KINDS if k['table'] in tables]
+        for schema, table, column in pg_session_C._Execute_search_all_sql(
+                "SELECT table_schema, table_name, column_name FROM information_schema.columns \
+                WHERE table_schema IN ('observation', 'landscape');") or []:
+
+            cols_D.setdefault((schema, table), set()).add(column)
+
+        kinds = []
+
+        for k in SUMMARY_KINDS:
+
+            cols = cols_D.get(('observation', k['table']))
+
+            if not cols:
+                continue
+
+            if k.get('requires') and not k['requires'] <= cols:
+
+                if not (k.get('via_observation_fallback') and 'observation_id' in cols):
+                    continue
+
+                k = dict(k, join_obs=_VIA_OBSERVATION, log='OO.observation_log_id', sample='OO.sample_id', obs='OO.id')
+
+            needed = {'observation_id'} if k['join_obs'] else set()
+
+            needed |= {'indicator_id'} if 'OUI.' in k['indicator'] else set()
+
+            needed |= {'value'} if k['missing'] else set()
+
+            if needed <= cols:
+                kinds.append(k)
+
+        for (schema, table), cols in sorted(cols_D.items()):
+
+            if schema == 'landscape' and table.endswith('_observation') and {
+                    'id', 'observation_log_id', 'geolocation_id'} <= cols:
+
+                name = table[:-len('_observation')]
+
+                kinds.append({'kind': 'landscape', 'schema': 'landscape', 'table': table, 'join_obs': '',
+                              'log': 'X.observation_log_id', 'sample': 'OS.id', 'obs': 'X.id',
+                              'values': 'COUNT(DISTINCT X.id)', 'indicator': "'%s'::text" % name, 'unit': "'class'::text",
+                              'missing': None, 'join': _LANDSCAPE_SAMPLE_JOIN})
+
+        return kinds
 
     def _Retrieve_summary_counts(self, log_ids, missing_codes, pg_session_C):
         '''Return (observation_log_id, kind, indicator, unit, n_observations, n_values, n_missing_code) for every
@@ -1529,10 +1580,11 @@ class PG_manage_AI4SH:
                 params.append(list(missing_codes))
 
             parts.append("SELECT %(log)s, '%(kind)s'::text, %(indicator)s, %(unit)s, COUNT(DISTINCT %(obs)s), \
-                COUNT(*), %(missing)s \
-                FROM observation.%(table)s AS X%(join_obs)s \
+                %(values)s, %(missing)s \
+                FROM %(schema)s.%(table)s AS X%(join_obs)s \
                 INNER JOIN observation.observation_log AS OOL ON OOL.id = %(log)s%(join)s \
-                WHERE %(log)s = ANY(%%s) GROUP BY 1, 2, 3, 4" % dict(k, missing=missing))
+                WHERE %(log)s = ANY(%%s) GROUP BY 1, 2, 3, 4" % dict(
+                    k, missing=missing, schema=k.get('schema', 'observation'), values=k.get('values', 'COUNT(*)')))
 
             params.append([int(i) for i in log_ids])
 
@@ -1550,9 +1602,9 @@ class PG_manage_AI4SH:
         for k in self._Summary_kinds(pg_session_C):
 
             sql = 'SELECT DISTINCT %(log)s, %(sample)s, %(indicator)s \
-                FROM observation.%(table)s AS X%(join_obs)s \
+                FROM %(schema)s.%(table)s AS X%(join_obs)s \
                 INNER JOIN observation.observation_log AS OOL ON OOL.id = %(log)s%(join)s \
-                WHERE %(log)s = ANY(%%s)' % k
+                WHERE %(log)s = ANY(%%s)' % dict(k, schema=k.get('schema', 'observation'))
 
             params.append([int(i) for i in log_ids])
 
@@ -1611,6 +1663,36 @@ class PG_manage_AI4SH:
             'SELECT name, alias FROM observation_utility.provision WHERE name = ANY(%s);', [list(names)]) or []
 
         return {name: alias or name for name, alias in recs}
+
+    def _Retrieve_provision_ids(self, names, pg_session_C):
+        '''Return {provision name: id} for the provision names.'''
+
+        recs = pg_session_C._Execute_search_all_sql(
+            'SELECT name, id FROM observation_utility.provision WHERE name = ANY(%s);', [list(names)]) or []
+
+        return dict(recs)
+
+    def _Insert_campaign_provision(self, campaign_id, provision_id, pg_session_C):
+        '''List a provision as applied in a campaign (observation.campaign_provision); an existing row is left as is.'''
+
+        pg_session_C._Execute_commit_sql(
+            'INSERT INTO observation.campaign_provision (campaign_id, provision_id) VALUES (%s, %s) \
+            ON CONFLICT DO NOTHING;', (int(campaign_id), int(provision_id)))
+
+    def _Delete_campaign_provision(self, campaign_id, provision_id, pg_session_C):
+        '''Remove a provision from a campaign (observation.campaign_provision), and its depth limit if it has one.
+        Both deletes are in one transaction and recorded by the audit triggers.'''
+
+        if pg_session_C._Execute_search_single_sql(
+                "SELECT to_regclass('observation.campaign_provision_depth_limit') IS NOT NULL;")[0]:
+
+            pg_session_C.cursor.execute(
+                'DELETE FROM observation.campaign_provision_depth_limit WHERE campaign_id = %s AND provision_id = %s;',
+                (int(campaign_id), int(provision_id)))
+
+        pg_session_C._Execute_commit_sql(
+            'DELETE FROM observation.campaign_provision WHERE campaign_id = %s AND provision_id = %s;',
+            (int(campaign_id), int(provision_id)))
 
     def _Retrieve_beerkan_tests(self, sampling_log_id, pg_session_C, samples=None, observation_log_id=None):
         '''Return the raw Beerkan infiltration tests (observation.infiltration_beerkan) of the samples in one sampling

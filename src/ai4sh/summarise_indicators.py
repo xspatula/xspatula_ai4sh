@@ -185,10 +185,14 @@ class Summarise_indicators_mixin:
 
         sampling_log_ids = sorted({r['sampling_log_id'] for r in logs if r['sampling_log_id']})
 
-        for sl_id, sample_id, name, _, _ in self.pg_ai4sh_C._Retrieve_samples_of_sampling_logs(
+        self.si_profile_D = {}
+
+        for sl_id, sample_id, name, pmin, pmax in self.pg_ai4sh_C._Retrieve_samples_of_sampling_logs(
                 sampling_log_ids, self.pg_session_C) if sampling_log_ids else []:
 
             self.si_samples_D.setdefault(sl_id, {})[sample_id] = name
+
+            self.si_profile_D[sample_id] = (pmin, pmax)
 
         self.si_listed_D = {}
 
@@ -198,6 +202,14 @@ class Summarise_indicators_mixin:
                 campaign_ids, self.pg_session_C) if campaign_ids else []:
 
             self.si_listed_D.setdefault(campaign_id, []).append(name)
+
+        # Depth limited provisions per campaign (top layer only = profile_min 0): {campaign_id: {provision: depth_limit}}
+        self.si_limits_D = {}
+
+        for campaign_id, _, name, _, depth_limit in self.pg_ai4sh_C._Retrieve_campaign_depth_limits(
+                campaign_ids, self.pg_session_C) if campaign_ids else []:
+
+            self.si_limits_D.setdefault(campaign_id, {})[name] = depth_limit
 
         # Provision aliases (as used in campaign.xlsx), for the listed provisions and those of the observation logs
         names = {r['provision'] for r in logs if r['provision']} | {n for L in self.si_listed_D.values() for n in L}
@@ -325,9 +337,37 @@ class Summarise_indicators_mixin:
 
         node['n_samples'] = row['n_samples'] = len(samples_D)
 
+        # A depth limited provision is applied to the top layer only: the samples expected to have data are those with
+        # profile_min = 0 (or no profile); data below the top layer and top samples deeper than depth_limit are flagged
+        limits = self.si_limits_D.get(log['campaign_id'], {})
+
+        expected = set(samples_D)
+
+        below, beyond = [], []
+
+        if log['provision'] in limits:
+
+            limit = limits[log['provision']]
+
+            expected = {s for s in samples_D if (self.si_profile_D.get(s) or (None, None))[0] in (None, 0)}
+
+            below = sorted(samples_D[s] for s in with_data if s in samples_D and s not in expected)
+
+            beyond = sorted(samples_D[s] for s in with_data & expected if limit is not None
+                            and (self.si_profile_D.get(s) or (None, None))[1] is not None
+                            and self.si_profile_D[s][1] > limit)
+
+            node['depth_limit'] = row['depth_limit'] = limit
+
+            node['n_samples_expected'] = row['n_samples_expected'] = len(expected)
+
+            node['n_samples_below_top'] = row['n_samples_below_top'] = len(below)
+
+            node['n_top_samples_beyond_limit'] = row['n_top_samples_beyond_limit'] = len(beyond)
+
         node['n_samples_with_data'] = row['n_samples_with_data'] = len(with_data)
 
-        missing = sorted(samples_D[s] for s in samples_D if s not in with_data)
+        missing = sorted(samples_D[s] for s in expected if s not in with_data)
 
         node['n_samples_missing'] = row['n_samples_missing'] = len(missing)
 
@@ -343,6 +383,12 @@ class Summarise_indicators_mixin:
 
             for name in missing:
                 self.si_rows_D['samples_missing'].append(dict(self._Si_parents(log), indicator='', sample=name))
+
+            if log['provision'] in limits:
+
+                node['samples_below_top'] = below
+
+                node['top_samples_beyond_limit'] = beyond
 
         if not params_D['indicators'] or not (top or params_D['last_i'] == len(LEVELS)):
             return
@@ -360,7 +406,7 @@ class Summarise_indicators_mixin:
             if params_D['list_samples']:
 
                 # Among the samples with data in this log; the ones without any are in the log's samples_missing
-                ind_missing = sorted(samples_D[s] for s in with_data
+                ind_missing = sorted(samples_D[s] for s in with_data & expected
                                      if s in samples_D and s not in presence_D.get(ind['indicator'], ()))
 
                 ind['samples_missing'] = ind_missing
@@ -384,6 +430,8 @@ class Summarise_indicators_mixin:
 
         names = set(provisions) | (set(listed) if level == 'campaign' else set())
 
+        limits = self.si_limits_D.get(first['campaign_id'], {}) if level != 'dataset' else {}
+
         out = {}
 
         for name in sorted(names):
@@ -394,9 +442,13 @@ class Summarise_indicators_mixin:
                          'listed': '' if listed is None else ('yes' if name in listed else 'no'),
                          'n_observation_logs': v['n_observation_logs'], 'n_samples': v['n_samples']}
 
+            if name in limits:
+                out[name]['depth_limit'] = limits[name]
+
             row = {l: first[l] for l in LEVELS[:LEVELS.index(level) + 1]}
 
             row.update({'provision': name, 'alias': out[name]['alias'], 'listed': out[name]['listed'],
+                        'depth_limit': limits.get(name),
                         'n_observation_logs': v['n_observation_logs'], 'n_samples_with_data': v['n_samples']})
 
             self.si_rows_D['provisions'].append(row)
@@ -474,7 +526,7 @@ class Summarise_indicators_mixin:
         counts = []
 
         for key, label in (('n_campaigns', 'campaigns'), ('n_sampling_logs', 'sampling logs'), ('n_samples', 'samples'),
-                           ('n_observation_logs', 'observation logs'),
+                           ('n_observation_logs', 'observation logs'), ('n_samples_expected', 'expected (top layer)'),
                            ('n_samples_with_data', 'with data'), ('n_samples_missing', 'missing')):
 
             if key in node:
@@ -488,6 +540,20 @@ class Summarise_indicators_mixin:
 
         sub = indent + '    '
 
+        if 'depth_limit' in node:
+
+            print('%sdepth limited to the top layer (profile_min 0, nominal %s cm)' % (sub, node['depth_limit']))
+
+            if node['n_samples_below_top']:
+                print('%s⚠️  %d samples with data below the top layer%s' % (
+                    sub, node['n_samples_below_top'],
+                    ': ' + ', '.join(node['samples_below_top']) if node.get('samples_below_top') else ''))
+
+            if node['n_top_samples_beyond_limit']:
+                print('%s⚠️  %d top samples deeper than %s cm%s' % (
+                    sub, node['n_top_samples_beyond_limit'], node['depth_limit'],
+                    ': ' + ', '.join(node['top_samples_beyond_limit']) if node.get('top_samples_beyond_limit') else ''))
+
         def Alias(name):
             alias = self.si_alias_D.get(name, name)
             return name if alias == name else '%s (%s)' % (name, alias)
@@ -500,8 +566,10 @@ class Summarise_indicators_mixin:
             flag = {'no': '  ⚠️  not listed', 'yes': '' if v['n_samples'] else '  ⚠️  listed, no data'}.get(
                 v.get('listed'), '')
 
-            print('%sprovision %s: %d observation logs, %d samples with data%s' % (
-                sub, Alias(name), v['n_observation_logs'], v['n_samples'], flag))
+            top_only = ', top layer only' if 'depth_limit' in v else ''
+
+            print('%sprovision %s: %d observation logs, %d samples with data%s%s' % (
+                sub, Alias(name), v['n_observation_logs'], v['n_samples'], top_only, flag))
 
         if 'provision_id__provision_name_array' in node:
             print('%spaste into campaign.xlsx provision_id__provision_name_array (provisions with data):\n%s    %s' % (
@@ -537,7 +605,7 @@ class Summarise_indicators_mixin:
         if not os.path.isabs(output_root_fp):
             output_root_fp = Get_project_path(self.project_root_FP, output_root_fp)
 
-        out_dir = os.path.join(output_root_fp, 'summary', top_rec[2])
+        out_dir = os.path.join(output_root_fp, 'summary', top_rec[2] or top_rec[1])
 
         output_name = self._Param('output_name', 'default')
 

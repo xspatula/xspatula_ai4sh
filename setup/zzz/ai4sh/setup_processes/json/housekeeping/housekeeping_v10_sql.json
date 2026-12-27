@@ -17,7 +17,7 @@
         "process": "check_campaign_provision",
         "min_user_stratum": 3,
         "title": "Check campaign provisions",
-        "label": "For each campaign, compare the provisions listed as applied (campaign_provision) with the provisions of observation logs holding data, and check the depth limited provisions (top layer only); report only, with corrected provision strings to paste into campaign.xlsx"
+        "label": "For each campaign, compare the provisions listed as applied (campaign_provision) with the provisions of observation logs holding data, and check the depth limited provisions (top layer only); prints corrected strings for campaign.xlsx and, with apply, corrects campaign_provision after confirming each change"
       },
       "nodes": [
         {
@@ -47,6 +47,27 @@
                 "table": "campaign",
                 "write": false
               }
+            },
+            {
+              "parameter": "apply",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True corrects observation.campaign_provision after the report (each change confirmed y/n/a/q); false = report only"
+            },
+            {
+              "parameter": "remove_unapplied",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "With apply: remove listed provisions that have no data in the campaign (their depth limit is removed too)"
+            },
+            {
+              "parameter": "add_applied",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "With apply: add provisions that have data in the campaign but are not listed"
             },
             {
               "parameter": "output_root_fp",

@@ -10,8 +10,10 @@ limited but not listed, limited with data below the top layer, and top samples w
 depth_limit. Provisions with data only in the top layer of a campaign that also has deeper samples are suggested as
 depth limited.
 
-Report only: printed, saved as json and xlsx, and the corrected provisions/depth_limited_provision_array strings are
-printed ready to paste into campaign.xlsx. Nothing is written to the database.
+Printed, saved as json and xlsx, and the corrected provisions/depth_limited_provision_array strings are printed
+ready to paste into campaign.xlsx. With apply (default false) the listed provisions in observation.campaign_provision
+are corrected after the report: remove_unapplied removes listed provisions without data (and their depth limit),
+add_applied adds applied provisions that are not listed; every change is confirmed (y/n/a/q).
 
 Created on 26 Dec 2026
 
@@ -161,6 +163,8 @@ class Process_housekeeping(Process_search):
             result = self._Ccp_campaign(c, listed_D.get(campaign_id, {}), limits_D.get(campaign_id, {}), with_data_D,
                                         profile_D, deeper_sl, alias_D)
 
+            result['campaign_id'] = campaign_id
+
             n_issues += result['n_issues']
 
             results.append(result)
@@ -172,6 +176,94 @@ class Process_housekeeping(Process_search):
         print('\n    %d campaigns checked, %d issues' % (len(results), n_issues))
 
         self._Ccp_save(rec, {'level': level, 'name': rec[1], 'n_issues': n_issues, 'campaigns': results}, results, rows)
+
+        if self._Param_bool('apply'):
+            self._Ccp_apply(results)
+
+    # ---- Apply ----
+
+    def _Ccp_apply(self, results):
+        '''Correct observation.campaign_provision after the report: remove listed provisions without data
+        (remove_unapplied) and/or add applied provisions that are not listed (add_applied). Every change is confirmed:
+        y = yes, n = no, a = yes to all remaining, q = stop. Removing a provision also removes its depth limit.'''
+
+        remove, add = self._Param_bool('remove_unapplied'), self._Param_bool('add_applied')
+
+        if not remove and not add:
+
+            print('\n    ⚠️  apply is true, but neither remove_unapplied nor add_applied is set - nothing to change')
+
+            return
+
+        changes = []
+
+        for r in results:
+
+            n_logs = {p['provision']: p['n_observation_logs'] for p in r['provisions']}
+
+            if remove:
+                for name in r['issues']['listed_not_applied']:
+                    reason = 'observation log(s) without data' if n_logs.get(name) else 'no observation log'
+                    changes.append(('remove', r, name, reason))
+
+            if add:
+                for name in r['issues']['applied_not_listed']:
+                    changes.append(('add', r, name, 'has data'))
+
+        if not changes:
+
+            print('\n    ✅ Nothing to correct in observation.campaign_provision')
+
+            return
+
+        ids = self.pg_ai4sh_C._Retrieve_provision_ids({c[2] for c in changes}, self.pg_session_C)
+
+        print('\n    %d changes to observation.campaign_provision; answer y (yes), n (no), a (yes to all), q (stop)'
+              % len(changes))
+
+        done, yes_all = {'remove': 0, 'add': 0}, False
+
+        for action, r, name, reason in changes:
+
+            label = '%s <%s> %s campaign %s (%s)' % (
+                'Remove' if action == 'remove' else 'Add', name, 'from' if action == 'remove' else 'to', r['campaign'],
+                reason)
+
+            if not yes_all:
+
+                answer = input('    %s? [y/n/a/q]: ' % label).strip().lower()
+
+                if answer == 'q':
+
+                    print('    Stopped')
+
+                    break
+
+                if answer == 'a':
+                    yes_all = True
+
+                elif answer != 'y':
+
+                    print('        skipped')
+
+                    continue
+
+            if action == 'remove':
+                self.pg_ai4sh_C._Delete_campaign_provision(r['campaign_id'], ids[name], self.pg_session_C)
+
+            else:
+                self.pg_ai4sh_C._Insert_campaign_provision(r['campaign_id'], ids[name], self.pg_session_C)
+
+            done[action] += 1
+
+            print('        ✅ %s' % label)
+
+        print('\n    %d removed, %d added in observation.campaign_provision' % (done['remove'], done['add']))
+
+        if done['remove'] or done['add']:
+
+            print('    ⚠️  Update campaign.xlsx too (paste the corrected provision_id__provision_name_array above):'
+                  '\n        a re-import of the campaign metadata with overwrite adds the old listed provisions back.')
 
     def _Ccp_campaign(self, c, listed, limits, with_data_D, profile_D, deeper_sl, alias_D):
         '''The check of one campaign.'''
@@ -324,7 +416,7 @@ class Process_housekeeping(Process_search):
         if not os.path.isabs(output_root_fp):
             output_root_fp = Get_project_path(self.project_root_FP, output_root_fp)
 
-        out_dir = os.path.join(output_root_fp, 'housekeeping', rec[2])
+        out_dir = os.path.join(output_root_fp, 'housekeeping', rec[2] or rec[1])
 
         output_name = self._Param('output_name', 'default')
 
