@@ -45,7 +45,7 @@ SETTINGS_D = {'variant': 'best-steady',      # 'best-steady' | 'best-slope'
               'psd_classes': 'all',         # 'all' (five classes) | 'three' (clay, silt, sand)
               'min_pours': 5,               # fewer pours: no BEST fit (only porosity, theta_s, n, m, two-term fit) ...
               'short_min_pours': 3,         # ... unless >= short_min_pours and the linear fit on all pours has
-              'short_steady_points': 4,     # short test: the steady line on its last k pours (at most all; >= 3).
+              'short_steady_points': 3,     # short test: the steady line on its last k pours (at most all; >= 3).
                                             # 4 = all pours of a short test (with min_pours 5). Fewer (3): a test
                                             # passing only on the shorter tail is flagged as such (uncertain)
               'short_max_nrmse': 0.06,      # nRMSE <= short_max_nrmse: BEST on all pours, results flagged uncertain
@@ -477,12 +477,12 @@ def Run_best(test_D, fractions_D, settings_D=None):
 
     if len(t) < set_D['min_pours']:
 
-        # Short test: the steady line on its last k_short pours (default 4 = all pours of a short test, so no
-        # transient point is left out). The default tail is the reference: a test that passes only on a shorter tail
-        # (short_steady_points < 4) is flagged as such
-        k_default = min(SETTINGS_D['short_steady_points'], len(t))
+        # Short test: the steady line on its last k_short pours (default 3, which leaves out the first, transient
+        # pour of a 4-pour test). All pours of the test are the reference: a test that passes only on a shorter tail
+        # is flagged as such
+        k_default = len(t)
 
-        k_short = max(3, min(int(set_D.get('short_steady_points') or k_default), len(t)))
+        k_short = max(3, min(int(set_D.get('short_steady_points') or SETTINGS_D['short_steady_points']), len(t)))
 
         if len(t) >= 3:
 
