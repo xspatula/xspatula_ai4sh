@@ -34,6 +34,34 @@
       "delete": false,
       "parameters": {
         "schema": "observation",
+        "table": "observation_log_algorithm",
+        "command": [
+          "observation_log_id INTEGER REFERENCES observation.observation_log (id) ON DELETE CASCADE",
+          "algorithm_software TEXT",
+          "algorithm_version TEXT",
+          "algorithm_settings JSONB",
+          "calculated_at TIMESTAMPTZ DEFAULT NOW()",
+          "PRIMARY KEY (observation_log_id)"
+        ],
+        "comment": {
+          "table": "Provenance of an algorithmically calculated observation log (e.g. BEST, euptfv2): software, version and the full settings of the run; no row = measured log",
+          "columns": {
+            "algorithm_settings": "JSON of the calculation settings and inputs, as in the sidecar json of the calculating process"
+          }
+        }
+      },
+      "audit": {
+        "INSERT": false,
+        "UPDATE": true,
+        "DELETE": true
+      }
+    },
+    {
+      "process_id": "create_table",
+      "overwrite": false,
+      "delete": false,
+      "parameters": {
+        "schema": "observation",
         "table": "observation_log_meta",
         "command": [
           "id SERIAL",

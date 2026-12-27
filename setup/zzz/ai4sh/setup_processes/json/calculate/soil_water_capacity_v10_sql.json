@@ -414,6 +414,20 @@
               "hint": "Write {output_name}_best.png: cumulative infiltration I(t) per test with the steady-state line and the two-term fit"
             },
             {
+              "parameter": "import_files",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Write import-ready files for storing the results with insert_tabular_data: {output_name}_best_observation.xlsx (BEST central values ± Monte Carlo sd), {output_name}_euptfv2_observation.xlsx (euptfv2 predictions ± sd) and {output_name}_observation_log.xlsx (both logs with their provenance)"
+            },
+            {
+              "parameter": "ptf_provision",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "euptfv2 xspatula",
+              "hint": "Provision the euptfv2 results are stored under (provision.xlsx, provision_indicator.xlsx)"
+            },
+            {
               "parameter": "output_root_fp",
               "parameter_type": "text",
               "required": false,

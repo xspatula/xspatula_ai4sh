@@ -56,6 +56,13 @@
               "required": false,
               "default_value": "",
               "hint": "Only for target process manage_edna_asv: name of the method pipeline (observation_utility.method_pipeline) that produced the ASVs, e.g. ai4sh-16s"
+            },
+            {
+              "parameter": "replace_calculated",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "For calculated results (observation logs with a provenance row in observation_log_algorithm, e.g. BEST, euptfv2): true updates existing records and replaces the measurements of every observation in the file (values, standard deviations, flags), so a re-run can be stored again. Measured logs keep insert-only measurements; use only on calculated result files"
             }
           ]
         }

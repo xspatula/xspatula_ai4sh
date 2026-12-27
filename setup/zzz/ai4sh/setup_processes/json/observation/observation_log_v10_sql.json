@@ -396,6 +396,54 @@
                 "update": true,
                 "delete": false
               }
+            },
+            {
+              "parameter": "algorithm_software",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Calculated logs: the software that calculated the values, e.g. xspatula; empty = measured log (no provenance row)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "observation_log_algorithm",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "algorithm_version",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Calculated logs: the software version, e.g. the git commit of xspatula",
+              "schema_table": {
+                "schema": "observation",
+                "table": "observation_log_algorithm",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "algorithm_settings",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Calculated logs: JSON text with the settings and inputs of the calculation",
+              "schema_table": {
+                "schema": "observation",
+                "table": "observation_log_algorithm",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
             }
           ]
         }

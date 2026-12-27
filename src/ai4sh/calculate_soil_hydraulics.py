@@ -42,6 +42,11 @@ BEST_SHORT_D = {'saturated water content': 'theta_s', 'saturated hydraulic condu
                 'hg water pressure head scale parameter': 'hg', 'n shape parameter of retention curve': 'n',
                 'field capacity': 'fc', 'wilting point': 'wp', 'plant available water': 'paw'}
 
+# euptfv2 targets stored in the database (insert files), indicator -> ptf_ column short name. The van Genuchten
+# parameters (ptf_vg_*) are not stored: only meaningful as a complete set, and a different curve form than BEST
+PTF_IMPORT_D = {'saturated water content': 'ths', 'field capacity': 'fc', 'wilting point': 'wp',
+                'plant available water': 'awc', 'saturated hydraulic conductivity': 'ks'}
+
 # Support predictors of euptfv2 (besides USSAND, USSILT, USCLAY, DEPTH_M): indicator names/aliases in the database
 # and the unit euptfv2 expects (unit names of observation_utility.unit). BD comes from the Beerkan test.
 SUPPORT_INDICATORS_D = {'OC': (['c-org', 'organic carbon'], ('weight percent', '%')),
@@ -135,19 +140,24 @@ class Soil_water_capacity_mixin:
 
         # Optional BEST model-consistency outputs, as calculate_best_infiltration writes them: the settings, inputs,
         # diagnostics and values of every test (json) and I(t) with the steady line and the two-term fit (png)
-        best_side_L, best_plot_L = [], []
+        best_side_L, best_plot_L, best_row_L = [], [], []
 
         best_json, best_plot = self._Swc_flag('best_json'), self._Swc_flag('best_plot')
 
-        if best_json or best_plot:
+        import_files = self._Swc_flag('import_files')
 
-            best_log = '%s@%s' % (sampling_log[1], self._Param('best_provision', 'best-steady xspatula'))
+        best_log = '%s@%s' % (sampling_log[1], self._Param('best_provision', 'best-steady xspatula'))
+
+        if best_json or best_plot or import_files:
 
             for test in tests:
 
-                _, side_D, plot_D = self._Best_one_test(test, texture_D, settings_D, best_log)
+                row_D, side_D, plot_D = self._Best_one_test(test, texture_D, settings_D, best_log)
 
                 best_side_L.append(side_D)
+
+                if row_D:
+                    best_row_L.append(row_D)
 
                 if plot_D:
                     best_plot_L.append(plot_D)
@@ -181,6 +191,10 @@ class Soil_water_capacity_mixin:
         if best_plot and best_plot_L:
             self._Plot_best(best_plot_L, settings_D, '%s_best.png' % stem)
 
+        if import_files:
+            self._Swc_import_files(stem, sampling_log, texture_provision, best_log, best_row_L, df, settings_D, mc_D,
+                                   ptf_D)
+
     # ------------------------------------------------------------------
     # Settings and inputs
     # ------------------------------------------------------------------
@@ -207,6 +221,121 @@ class Soil_water_capacity_mixin:
         mc_D['quantiles'] = list(mc_D['quantiles'])
 
         return mc_D
+
+    def _Swc_import_files(self, stem, sampling_log, texture_provision, best_log, best_row_L, df, settings_D, mc_D,
+                          ptf_D):
+        '''Import-ready files for storing the results (insert_tabular_data, after the user has iterated):
+        {stem}_best_observation.xlsx      BEST central values (as calculate_best_infiltration) with the Monte Carlo
+                                          standard deviation as value±sd, sd = (p95 - p05) / 3.29
+        {stem}_euptfv2_observation.xlsx   euptfv2 point predictions of THS, FC, WP, AWC, KS with sd from the quantiles
+        {stem}_observation_log.xlsx       the two observation logs, with their provenance (observation_log_algorithm)
+        '''
+        z = 2 * 1.6448536269514722     # p95 - p05 of a normal distribution in standard deviations
+
+        def With_sd(value, p05, p95, log10=False):
+            '''value±sd; log10 (Ks, strongly skewed): sd of log10(value), (log10 p95 - log10 p05) / 3.29.'''
+
+            if value is None or (isinstance(value, float) and not math.isfinite(value)):
+                return None
+
+            if p05 is None or p95 is None or not (math.isfinite(p05) and math.isfinite(p95)):
+                return value
+
+            if log10:
+
+                if p05 <= 0 or p95 <= 0:
+                    return value
+
+                return '%s±%.6g' % (value, (math.log10(p95) - math.log10(p05)) / z)
+
+            return '%s±%.6g' % (value, (p95 - p05) / z)
+
+        key_D = {(r['sample'], r['subsample'], r['replicate']): r for r in df.to_dict('records')}
+
+        rows = []
+
+        for row_D in best_row_L:
+
+            r = key_D.get((row_D['sample_id__sample_name'], row_D['subsample'], row_D['replicate']), {})
+
+            row_D = dict(row_D)
+
+            for indicator, short in BEST_SHORT_D.items():
+
+                col = '@%s' % indicator
+
+                if col in row_D:
+                    row_D[col] = With_sd(row_D[col], r.get('best_%s_p05' % short), r.get('best_%s_p95' % short),
+                                         log10=short == 'ks')
+
+            rows.append(row_D)
+
+        log_rows = []
+
+        best_provision = best_log.split('@', 1)[1]
+
+        if rows:
+
+            pd.DataFrame(rows).to_excel('%s_best_observation.xlsx' % stem, index=False)
+
+            log_rows.append(self._Calculated_log_row(
+                sampling_log, best_provision, 'BEST %s calculated in xspatula with Monte Carlo standard deviations '
+                '(soil_water_capacity)' % settings_D['variant'],
+                {'process': 'soil_water_capacity', 'sampling_log': sampling_log[1],
+                 'texture_provision': texture_provision[1], 'settings': settings_D, 'monte_carlo': mc_D,
+                 'standard_deviation': '(p95 - p05) / 3.29 of the Monte Carlo runs; saturated hydraulic conductivity: '
+                                       'sd of log10(Ks), (log10 p95 - log10 p05) / 3.29'}))
+
+        ptf_provision = self._Param('ptf_provision', 'euptfv2 xspatula')
+
+        ptf_log = '%s@%s' % (sampling_log[1], ptf_provision)
+
+        observed_D = {(r['sample_id__sample_name'], r['subsample'], r['replicate']): r.get('observed_at')
+                      for r in best_row_L}
+
+        ptf_rows = []
+
+        if ptf_D.get('applied'):
+
+            for r in df.to_dict('records'):
+
+                row_D = {'observation_log_id__observation_log_name': ptf_log, 'sample_id__sample_name': r['sample'],
+                         'subsample': r['subsample'], 'replicate': r['replicate']}
+
+                observed = observed_D.get((r['sample'], r['subsample'], r['replicate']))
+
+                if observed:
+                    row_D['observed_at'] = observed
+
+                for indicator, short in PTF_IMPORT_D.items():
+
+                    value = r.get('ptf_%s' % short)
+
+                    if value is not None and isinstance(value, float) and math.isfinite(value):
+                        row_D['@%s' % indicator] = With_sd(round(float(value), 6), r.get('ptf_%s_p05' % short),
+                                                           r.get('ptf_%s_p95' % short), log10=short == 'ks')
+
+                if any(k.startswith('@') for k in row_D):
+                    ptf_rows.append(row_D)
+
+            if ptf_rows:
+
+                pd.DataFrame(ptf_rows).to_excel('%s_euptfv2_observation.xlsx' % stem, index=False)
+
+                log_rows.append(self._Calculated_log_row(
+                    sampling_log, ptf_provision, 'euptfv2 pedotransfer functions run by xspatula (soil_water_capacity)',
+                    {'process': 'soil_water_capacity', 'sampling_log': sampling_log[1],
+                     'texture_provision': texture_provision[1], 'ptf': ptf_D, 'value': 'point prediction (pred)',
+                     'standard_deviation': '(p95 - p05) / 3.29 of the euptfv2 quantile prediction; saturated hydraulic '
+                                           'conductivity: sd of log10(Ks), (log10 p95 - log10 p05) / 3.29'}))
+
+        if log_rows:
+
+            pd.DataFrame(log_rows).to_excel('%s_observation_log.xlsx' % stem, index=False)
+
+            print('    Saved import files: %s_observation_log.xlsx, %s%s' % (
+                stem, '_best_observation.xlsx (%d tests)' % len(rows) if rows else '',
+                ', _euptfv2_observation.xlsx (%d tests)' % len(ptf_rows) if ptf_rows else ''))
 
     def _Swc_flag(self, parameter):
         '''A boolean parameter that defaults to true when it is not given (older registrations / job files).'''

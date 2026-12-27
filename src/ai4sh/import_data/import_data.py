@@ -40,7 +40,9 @@ NO_LOWER_COLS = frozenset({
     'label',
     'url',                  # url paths are case sensitive
     'forward_sequence',     # nucleotide sequences are conventionally upper case (IUPAC)
-    'reverse_sequence'
+    'reverse_sequence',
+    'algorithm_version',    # e.g. a git commit or R package version
+    'algorithm_settings'    # JSON of the calculation settings (observation_log_algorithm), case sensitive
 })
 
 # Columns that are text labels even when they look like numbers. Excel saves a year typed into a
@@ -249,10 +251,15 @@ class Process_import_JSON(Get_schema_table):
         @return None. The structured data is stored in instance variables for later use in JSON assembly.
         """
 
+        # replace_calculated (insert_tabular_data): rows may update existing records, and the measurements of a
+        # calculated observation log (observation_log_algorithm) are replaced - see _Insert_at_records
+        replace = str(getattr(self.process_S.process.parameters, 'replace_calculated', False)).strip().lower() in (
+            'true', '1', 'yes')
+
         main_process_D = {"root_process_id": "import_tabular_data",
                           "process": self.process_S.process.parameters.process,
                           "delete": False,
-                          "overwrite": False,
+                          "overwrite": replace,
                            "parameters": {}}
         
         self.process_D = {"process": []}
@@ -793,6 +800,11 @@ class Process_import_JSON(Get_schema_table):
             # split the schema.table string into schema and table
             schema, table  = schema_table.split('.')
 
+            # Provenance of a calculated observation log: no row when no algorithm is given (measured logs)
+            if table == 'observation_log_algorithm' and not any(
+                    v not in ('', None, 'none') for k, v in schema_table_query_D[schema_table].items() if k != main_table_id):
+                continue
+
             # Test if input arrays are also output arrays or should be split,
             # if it was split True is return, if not Manage specifics without split
             if not Split_arrays():
@@ -851,8 +863,19 @@ class Process_import_JSON(Get_schema_table):
 
         elif self.process_S.process.overwrite:
 
-            # Update the data in the device_table
-            self._Update(updated_query_D,schema,table, name)
+            # A table whose supplied columns are all part of its key (e.g. observation_provision_serial_nr) has
+            # nothing to update: the existing record already holds these values
+            search_L = self.pg_session_C._Create_search_sql_from_tab_keys(updated_query_D, schema, table)
+
+            if search_L and search_L != 'fk_error' and all(k in search_L[0] for k in search_L[3]):
+
+                if self.verbose > 1:
+                    print('.     🟡 %s.%s: only key columns, record unchanged' % (schema, table))
+
+            else:
+
+                # Update the data in the device_table
+                self._Update(updated_query_D,schema,table, name)
             
         elif self.process_S.process.delete:
 
@@ -999,6 +1022,17 @@ class Process_import_JSON(Get_schema_table):
 
         # split out parameters that start with @ from the 
         core_query_D = {k: v for k, v in updated_query_D.items() if not k.startswith('@')}
+
+        # Calculated results (the observation log has a provenance row) written with overwrite (replace_calculated):
+        # the measurements of this observation are replaced, so new values, standard deviations and flags are stored
+        # and indicators a re-run no longer gives do not linger. Deletes are recorded by the audit triggers.
+        if table == 'observation_measurement' and self.process_S.process.overwrite and core_query_D.get('observation_id') \
+                and self.pg_ai4sh_C._Is_calculated_observation(core_query_D['observation_id'], self.pg_session_C):
+
+            n = self.pg_ai4sh_C._Delete_observation_measurements(core_query_D['observation_id'], self.pg_session_C)
+
+            if self.verbose > 1:
+                print('      replaced %s measurements of calculated observation %s' % (n, core_query_D['observation_id']))
 
         for key in at_params_D:
 

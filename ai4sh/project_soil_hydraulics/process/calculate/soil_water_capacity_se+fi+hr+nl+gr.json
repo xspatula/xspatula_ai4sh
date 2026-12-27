@@ -2,7 +2,6 @@
   "process": [
     {
       "process": "soil_water_capacity",
-      "execute": false,
       "overwrite": true,
       "parameters": {
         "sampling_log": "ai4sh-se-loennstorp 2024",
@@ -16,7 +15,7 @@
         "steady_points": 4,
         "min_pours": 5,
         "short_min_pours": 3,
-        "short_steady_points": 4,
+        "short_steady_points": 3,
         "short_max_nrmse": 0.06,
         "best_provision": "best-steady xspatula",
         "mc_runs": 500,
@@ -39,13 +38,14 @@
         "r_library": "",
         "best_json": true,
         "best_plot": true,
+        "import_files": true,
+        "ptf_provision": "euptfv2 xspatula",
         "output_root_fp": "./project_soil_hydraulics/data",
         "output_name": "swc_se-loennstorp_2024"
       }
     },
     {
       "process": "soil_water_capacity",
-      "execute": false,
       "overwrite": true,
       "parameters": {
         "sampling_log": "ai4sh-fi-jokioinen 2024",
@@ -82,13 +82,14 @@
         "r_library": "",
         "best_json": true,
         "best_plot": true,
+        "import_files": true,
+        "ptf_provision": "euptfv2 xspatula",
         "output_root_fp": "./project_soil_hydraulics/data",
         "output_name": "swc_fi-jokioinen_2024"
       }
     },
     {
       "process": "soil_water_capacity",
-      "execute": false,
       "overwrite": true,
       "parameters": {
         "sampling_log": "ai4sh-hr-neretva 2024",
@@ -125,13 +126,14 @@
         "r_library": "",
         "best_json": true,
         "best_plot": true,
+        "import_files": true,
+        "ptf_provision": "euptfv2 xspatula",
         "output_root_fp": "./project_soil_hydraulics/data",
         "output_name": "swc_hr-neretva_2024"
       }
     },
     {
-      "process": "soil_water_capacity",  
-      "execute": false,  
+      "process": "soil_water_capacity",
       "overwrite": true,
       "parameters": {
         "sampling_log": "ai4sh-nl-boermarke-zeijen 2025",
@@ -168,6 +170,8 @@
         "r_library": "",
         "best_json": true,
         "best_plot": true,
+        "import_files": true,
+        "ptf_provision": "euptfv2 xspatula",
         "output_root_fp": "./project_soil_hydraulics/data",
         "output_name": "swc_nl-boermarke-zeijen_2025"
       }
@@ -187,7 +191,7 @@
         "steady_points": 4,
         "min_pours": 5,
         "short_min_pours": 3,
-        "short_steady_points": 4,
+        "short_steady_points": 3,
         "short_max_nrmse": 0.06,
         "best_provision": "best-steady xspatula",
         "mc_runs": 500,
@@ -210,6 +214,8 @@
         "r_library": "",
         "best_json": true,
         "best_plot": true,
+        "import_files": true,
+        "ptf_provision": "euptfv2 xspatula",
         "output_root_fp": "./project_soil_hydraulics/data",
         "output_name": "swc_gr-zazari_2025"
       }

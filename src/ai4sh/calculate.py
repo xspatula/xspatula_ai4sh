@@ -49,7 +49,7 @@ TEXTURE_CLASSES = [c for c, _ in best.PSD_CLASS_LIMITS] + ['silt', 'sand']
 RESULT_INDICATORS = ['porosity', 'saturated water content', 'final infiltration rate', 'sorptivity',
                      'saturated hydraulic conductivity', 'hg water pressure head scale parameter',
                      'n shape parameter of retention curve', 'm shape parameter of retention curve', 'field capacity',
-                     'plant available water', 'infiltration suction', 'infiltration depth 100s',
+                     'wilting point', 'plant available water', 'infiltration suction', 'infiltration depth 100s',
                      'infiltration depth 1000s']
 
 
@@ -436,14 +436,12 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
         dst_provision = dst_log.split('@', 1)[1] if '@' in dst_log else ''
 
-        log_D = {'sampling_log_id__sampling_log_name': sampling_log[1],
-                 'provision_id__provision_name': dst_provision,
-                 'contact_name': self._Param('contact_name'), 'contact_email': self._Param('contact_email'),
-                 'name': 'auto', 'abstract': 'BEST %s calculated in xspatula; settings in %s.json' % (
-                     settings_D['variant'], output_name),
-                 'preparation_id__preparation_name': 'none', 'preservation_id__preservation_name': 'none',
-                 'storage_id__storage_name': 'none', 'transportation_id__transportation_name': 'none',
-                 'field': True}
+        log_D = self._Calculated_log_row(
+            sampling_log, dst_provision, 'BEST %s calculated in xspatula; settings in %s.json' % (
+                settings_D['variant'], output_name),
+            {'process': 'calculate_best_infiltration', 'sampling_log': sampling_log[1],
+             'beerkan_observation_log': self._Param('beerkan_observation_log'),
+             'texture_provision': texture_provision[1], 'settings': settings_D})
 
         log_fpn = os.path.join(output_root_fp, '%s_observation_log.xlsx' % output_name)
 
@@ -464,6 +462,44 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
         if self._Param_bool('plot') and plot_L:
             self._Plot_best(plot_L, settings_D, os.path.join(output_root_fp, '%s.png' % output_name))
+
+    def _Algorithm_version(self):
+        '''The git commit of the xspatula code (short hash, + "-modified" with uncommitted changes); '' if unknown.'''
+
+        import subprocess
+
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+        try:
+
+            commit = subprocess.run(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'], capture_output=True,
+                                    text=True, timeout=10).stdout.strip()
+
+            dirty = subprocess.run(['git', '-C', repo, 'status', '--porcelain', '--untracked-files=no', '--', 'src'],
+                                   capture_output=True, text=True, timeout=10).stdout.strip()
+
+        except (OSError, subprocess.SubprocessError):
+            return ''
+
+        return '%s%s' % (commit, '-modified' if commit and dirty else '')
+
+    def _Calculated_log_row(self, sampling_log, provision, abstract, settings_D):
+        '''One row of an observation log import file (manage_observation_log) for a calculated log, with its
+        provenance (observation_log_algorithm): software xspatula, the git commit and the settings as JSON.'''
+
+        settings_json = json.dumps(settings_D, default=_Json_default)
+
+        if len(settings_json) > 32000:
+            print('    ⚠️  algorithm_settings has %d characters, more than an Excel cell holds; shorten the settings'
+                  % len(settings_json))
+
+        return {'sampling_log_id__sampling_log_name': sampling_log[1], 'provision_id__provision_name': provision,
+                'contact_name': self._Param('contact_name'), 'contact_email': self._Param('contact_email'),
+                'name': 'auto', 'abstract': abstract,
+                'preparation_id__preparation_name': 'none', 'preservation_id__preservation_name': 'none',
+                'storage_id__storage_name': 'none', 'transportation_id__transportation_name': 'none',
+                'field': True, 'algorithm_software': 'xspatula', 'algorithm_version': self._Algorithm_version(),
+                'algorithm_settings': settings_json}
 
     def _Plot_best(self, plot_L, settings_D, png_fpn):
         '''Cumulative infiltration I(t) per test with the steady state line, the two-term fit (suction, depths) and,

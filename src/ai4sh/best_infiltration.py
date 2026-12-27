@@ -67,7 +67,8 @@ SETTINGS_D = {'variant': 'best-steady',      # 'best-steady' | 'best-slope'
 
 # Indicators that depend on the BEST fit: flagged uncertain for a short test
 UNCERTAIN_INDICATORS = ('final infiltration rate', 'sorptivity', 'saturated hydraulic conductivity',
-                        'hg water pressure head scale parameter', 'field capacity', 'plant available water')
+                        'hg water pressure head scale parameter', 'field capacity', 'wilting point',
+                        'plant available water')
 
 # PSD class upper limits (mm) of the wetlab indicators, in order
 PSD_CLASS_LIMITS = [('clay', 0.002), ('fine silt', 0.02), ('coarse silt', 0.06), ('fine sand', 0.2),
@@ -576,6 +577,8 @@ def Run_best(test_D, fractions_D, settings_D=None):
         wp = Theta(set_D['wilting_point_head_cm'] * 10.0, theta_s, hg_mm, n, m)
 
         values_D['field capacity'] = fc
+
+        values_D['wilting point'] = wp
 
         values_D['plant available water'] = fc - wp
 

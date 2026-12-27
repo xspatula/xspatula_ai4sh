@@ -321,6 +321,8 @@ class PG_manage_AI4SH:
 
                 uncertain = False
 
+                standard_deviation = None
+
                 # check if the values is a string, if so, strip it
                 if isinstance(at_columns_D[col], str):
 
@@ -334,6 +336,23 @@ class PG_manage_AI4SH:
 
                         # the rest ('4.61', '<DL', '<0.5') is parsed below as any other text value
                         at_columns_D[col] = at_columns_D[col][1:].strip()
+
+                    # 'value±sd' (or 'value+-sd'): the standard deviation goes to
+                    # observation_measurement.standard_deviation, e.g. '0.43±0.05' or '?0.43±0.05'
+                    for sep in ('±', '+-'):
+
+                        if sep in at_columns_D[col]:
+
+                            at_columns_D[col], sd_text = [x.strip() for x in at_columns_D[col].split(sep, 1)]
+
+                            try:
+                                standard_deviation = float(sd_text)
+
+                            except ValueError:
+                                print('⚠️ Standard deviation for indicator %s is not a number: %s - sd skipped' % (
+                                    col, sd_text))
+
+                            break
 
                     # '<DL' (any case): below the detection limit registered in
                     # observation_utility.detection_limit, replaced by its solve function (e.g. dl/2)
@@ -383,6 +402,10 @@ class PG_manage_AI4SH:
                 if uncertain:
 
                     return_D[index_nr]['uncertain'] = True
+
+                if standard_deviation is not None:
+
+                    return_D[index_nr]['standard_deviation'] = standard_deviation
                 
                 index_nr += 1
 
@@ -1693,6 +1716,30 @@ class PG_manage_AI4SH:
         pg_session_C._Execute_commit_sql(
             'DELETE FROM observation.campaign_provision WHERE campaign_id = %s AND provision_id = %s;',
             (int(campaign_id), int(provision_id)))
+
+    def _Is_calculated_observation(self, observation_id, pg_session_C):
+        '''True if the observation belongs to a calculated observation log (a row in observation_log_algorithm).'''
+
+        if not pg_session_C._Execute_search_single_sql(
+                "SELECT to_regclass('observation.observation_log_algorithm') IS NOT NULL;")[0]:
+            return False
+
+        rec = pg_session_C._Execute_search_single_sql(
+            'SELECT 1 FROM observation.observation AS OO INNER JOIN observation.observation_log_algorithm AS OOLA \
+            ON OOLA.observation_log_id = OO.observation_log_id WHERE OO.id = %s;', (int(observation_id),))
+
+        return bool(rec)
+
+    def _Delete_observation_measurements(self, observation_id, pg_session_C):
+        '''Delete the scalar measurements of one observation (before writing the replacement); returns the count.'''
+
+        n = pg_session_C._Execute_search_single_sql(
+            'SELECT COUNT(*) FROM observation.observation_measurement WHERE observation_id = %s;', (int(observation_id),))[0]
+
+        pg_session_C._Execute_commit_sql('DELETE FROM observation.observation_measurement WHERE observation_id = %s;',
+                                         (int(observation_id),))
+
+        return n
 
     def _Retrieve_beerkan_tests(self, sampling_log_id, pg_session_C, samples=None, observation_log_id=None):
         '''Return the raw Beerkan infiltration tests (observation.infiltration_beerkan) of the samples in one sampling
