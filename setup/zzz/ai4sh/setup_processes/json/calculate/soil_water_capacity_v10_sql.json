@@ -388,6 +388,20 @@
               }
             },
             {
+              "parameter": "best_json",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Write {output_name}_best.json: the BEST settings, inputs, diagnostics and values of every test (as calculate_best_infiltration), for checking the model consistency"
+            },
+            {
+              "parameter": "best_plot",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": true,
+              "hint": "Write {output_name}_best.png: cumulative infiltration I(t) per test with the steady-state line and the two-term fit"
+            },
+            {
               "parameter": "output_root_fp",
               "parameter_type": "text",
               "required": false,

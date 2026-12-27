@@ -133,6 +133,25 @@ class Soil_water_capacity_mixin:
 
         df = pd.DataFrame(rows)
 
+        # Optional BEST model-consistency outputs, as calculate_best_infiltration writes them: the settings, inputs,
+        # diagnostics and values of every test (json) and I(t) with the steady line and the two-term fit (png)
+        best_side_L, best_plot_L = [], []
+
+        best_json, best_plot = self._Swc_flag('best_json'), self._Swc_flag('best_plot')
+
+        if best_json or best_plot:
+
+            best_log = '%s@%s' % (sampling_log[1], self._Param('best_provision', 'best-steady xspatula'))
+
+            for test in tests:
+
+                _, side_D, plot_D = self._Best_one_test(test, texture_D, settings_D, best_log)
+
+                best_side_L.append(side_D)
+
+                if plot_D:
+                    best_plot_L.append(plot_D)
+
         ptf_D = {'applied': False}
 
         if self._Param('ptf', 'euptfv2').lower() == 'euptfv2':
@@ -145,6 +164,22 @@ class Soil_water_capacity_mixin:
 
         self._Save_swc(output_root_fp, output_name, df, curve_L, infil_L, side_L, settings_D, mc_D, ptf_D,
                        sampling_log, texture_provision)
+
+        stem = os.path.join(output_root_fp, output_name)
+
+        if best_json:
+
+            best_D = {'process': 'soil_water_capacity', 'sampling_log': sampling_log[1],
+                      'best_observation_log': best_log, 'texture_provision': texture_provision[1],
+                      'settings': settings_D, 'tests': best_side_L}
+
+            with open('%s_best.json' % stem, 'w') as f:
+                json.dump(best_D, f, indent=2, default=_Json_default)
+
+            print('    Saved: %s_best.json' % stem)
+
+        if best_plot and best_plot_L:
+            self._Plot_best(best_plot_L, settings_D, '%s_best.png' % stem)
 
     # ------------------------------------------------------------------
     # Settings and inputs
@@ -172,6 +207,19 @@ class Soil_water_capacity_mixin:
         mc_D['quantiles'] = list(mc_D['quantiles'])
 
         return mc_D
+
+    def _Swc_flag(self, parameter):
+        '''A boolean parameter that defaults to true when it is not given (older registrations / job files).'''
+
+        value = getattr(self.process_S.process.parameters, parameter, True)
+
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return True
+
+        if isinstance(value, str):
+            return value.strip().lower() in ('true', '1', 'yes')
+
+        return bool(value)
 
     def _Swc_output(self, sampling_log):
         '''(output_root_fp, output_name), defaults ./project_soil_hydraulics/data and soil-water-capacity_{tag}.'''
