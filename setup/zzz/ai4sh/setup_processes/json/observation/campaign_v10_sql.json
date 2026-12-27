@@ -670,6 +670,39 @@
                 "update": true,
                 "delete": false
               }
+            },
+            {
+              "parameter": "depth_limited_provision_array",
+              "parameter_type": "text_array",
+              "required": false,
+              "default_value": "",
+              "hint": "Comma separated list of the provisions (a subset of provision_id__provision_name_array) applied to the top layer only (samples with profile_min = 0); empty = all provisions at all depths",
+              "schema_table": {
+                "schema": "observation",
+                "table": "campaign_provision_depth_limit",
+                "write": true,
+                "array_column": "provision_id__provision_name"
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
+            },
+            {
+              "parameter": "depth_limit",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 20,
+              "hint": "Nominal depth (cm) of the top layer for the depth limited provisions, e.g. 20 (Lens: 5); a top sample deeper than this is flagged",
+              "schema_table": {
+                "schema": "observation",
+                "table": "campaign_provision_depth_limit",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
             }
           ]
         }

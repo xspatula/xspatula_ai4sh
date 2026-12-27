@@ -1,5 +1,6 @@
 '''
-Search (read) processes: look up what the database holds and print it, optionally saved as csv.
+Search (read) processes: look up what the database holds and print it, optionally saved as csv (json/xlsx for
+summarise_indicators).
 
 Root process search_data. Unlike select_data, a search does not write Parquet selections or register a previous
 dataframe; it is for inspecting the database (the R in CRUD).
@@ -21,8 +22,10 @@ from src.lib.pilot import Get_project_path
 
 from src.ai4sh.select import Process_select
 
+from src.ai4sh.summarise_indicators import Summarise_indicators_mixin
 
-class Process_search(Process_select):
+
+class Process_search(Summarise_indicators_mixin, Process_select):
     '''Search the database and print the result; reuses the parameter and lookup helpers of Process_select.'''
 
     def _Sub_process(self, json_file_key):
@@ -32,6 +35,10 @@ class Process_search(Process_select):
         if process == 'search_sample_observations':
 
             self._Search_sample_observations()
+
+        elif process == 'summarise_indicators':
+
+            self._Summarise_indicators()
 
         else:
             raise ValueError('Unknown search process: %s' % process)

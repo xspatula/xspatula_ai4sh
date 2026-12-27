@@ -157,6 +157,32 @@
       "delete": false,
       "parameters": {
         "schema": "observation",
+        "table": "campaign_provision_depth_limit",
+        "command": [
+          "campaign_id INTEGER REFERENCES observation.campaign (id)",
+          "provision_id INTEGER REFERENCES observation_utility.provision (id)",
+          "depth_limit INTEGER",
+          "PRIMARY KEY (campaign_id, provision_id)"
+        ],
+        "comment": {
+          "table": "Campaign provisions applied to the top layer only: a sample is in scope if its profile_min = 0; no row = all depths",
+          "columns": {
+            "depth_limit": "Nominal depth (cm) of the top layer; a top sample with a deeper profile_max is flagged, not excluded"
+          }
+        }
+      },
+      "audit": {
+        "INSERT": false,
+        "UPDATE": true,
+        "DELETE": true
+      }
+    },
+    {
+      "process_id": "create_table",
+      "overwrite": false,
+      "delete": false,
+      "parameters": {
+        "schema": "observation",
         "table": "campaign_setting_system",
         "command": [
           "campaign_id INTEGER REFERENCES observation.campaign (id)",

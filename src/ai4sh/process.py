@@ -15,6 +15,8 @@ from src.ai4sh.select import Process_select
 
 from src.ai4sh.search import Process_search
 
+from src.ai4sh.housekeeping import Process_housekeeping
+
 from src.ai4sh.calculate import Process_calculate
 
 from src.ai4sh.machine_learning_preprocess import Process_ml_preprocess
@@ -149,6 +151,12 @@ def Run_process(structured_process_D, scheme_params_D):
                 search_C = Process_search(process_S, pg_session_C, scheme_params_D['project_root_FP'])
 
                 search_C._Sub_process(key)
+
+            elif root_process == 'housekeeping':
+
+                housekeeping_C = Process_housekeeping(process_S, pg_session_C, scheme_params_D['project_root_FP'])
+
+                housekeeping_C._Sub_process(key)
 
             elif root_process == 'calculate_data':
 

@@ -1,0 +1,208 @@
+{
+  "process": [
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-ch-lens",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-dk-foulum",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-es-arkaute",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-fi-jokioinen",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-fr-estrees-mons",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-gb-eng-woodoaks",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-gb-wls-plynlimon",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-gr-ktima-gerovassiliou",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-gr-zazari",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-hr-neretva",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-nl-boermarke-zeijen",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    },
+    {
+      "process": "summarise_indicators",
+      "execute": true,
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "ai4sh-se-loennstorp",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 0,
+        "report_by": "provision",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "campaign_provisions"
+      }
+    }
+  ]
+}

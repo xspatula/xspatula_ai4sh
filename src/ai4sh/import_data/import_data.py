@@ -685,6 +685,25 @@ class Process_import_JSON(Get_schema_table):
                          if isinstance(schema_table_query_D[schema_table][k], str) and k.endswith('_array')
                          and getattr(self, 'array_meta_D', {}).get(schema_table, {}).get(k)]
 
+            # A table fed by array_column metadata whose array parameter is missing (e.g. an older xlsx
+            # without the column) has nothing to fan out; writing its scalar siblings alone would give a
+            # row without the array column (e.g. campaign_provision_depth_limit without provision_id)
+            registered = getattr(self, 'array_meta_D', {}).get(schema_table, {})
+
+            # (a fanned-out row, re-entering here, carries the array_column itself and is written)
+            if registered and not any(k.endswith('_array') for k in keys) and not any(
+                    m.get('column') in keys for m in registered.values()):
+
+                return True
+
+            # Scalar siblings (non-array keys of the same table, e.g. campaign_provision_depth_limit's
+            # depth_limit) are copied into every fanned-out row - only when no legacy array shares the table
+            scalar_D = {}
+
+            if meta_keys and not any(k.endswith('_array') and k not in meta_keys for k in keys):
+
+                scalar_D = {k: schema_table_query_D[schema_table][k] for k in keys if not k.endswith('_array')}
+
             # Independent, metadata-driven fan-out (e.g. dataset_tag's substance_array/
             # keyword_array: each array key produces its own rows via array_column/
             # array_constant_column, with no relation to sibling keys).
@@ -694,7 +713,8 @@ class Process_import_JSON(Get_schema_table):
 
                 value = schema_table_query_D[schema_table][item]
 
-                value_csv = value[value.index("{") + 1:value.rindex("}")]
+                # "{a,b}" as structured, or a bare "a,b" / "" (an empty array = no rows)
+                value_csv = value[value.index("{") + 1:value.rindex("}")] if "{" in value else value
 
                 value_in_L = value_csv.split(',')
 
@@ -713,6 +733,8 @@ class Process_import_JSON(Get_schema_table):
                     item_query_D[column_alias] = v
 
                     item_query_D.update(constant_D)
+
+                    item_query_D.update(scalar_D)
 
                     self._Define_specifics(main_query_D, record_id, {schema_table: item_query_D}, main_table_id, name)
 

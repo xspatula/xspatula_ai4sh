@@ -1,0 +1,113 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "search_data",
+        "process": "summarise_indicators",
+        "min_user_stratum": 1,
+        "title": "Summarise indicators",
+        "label": "Summarise the provisions and indicators available below a dataset, campaign, sampling log or observation log: hierarchy with observation logs, indicator @ provision counts (observations, values, samples with a value) and optionally the samples missing data; printed and saved as json and/or xlsx. Nothing is written to the database."
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "dataset",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name, tag or alias of the dataset to summarise; give the lowest level wanted (dataset, campaign, sampling_log or observation_log) - the parents are looked up",
+              "schema_table": {
+                "schema": "observation",
+                "table": "dataset",
+                "write": false
+              }
+            },
+            {
+              "parameter": "campaign",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name, tag or alias of the campaign to summarise (optional if sampling_log or observation_log is given)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "campaign",
+                "write": false
+              }
+            },
+            {
+              "parameter": "sampling_log",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name or tag of the sampling log to summarise, e.g. ai4sh-se-loennstorp 2024",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sampling_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "observation_log",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Name or tag of the observation log to summarise, e.g. ai4sh-se-loennstorp 2024@ai4sh agrolab#ds2",
+              "schema_table": {
+                "schema": "observation",
+                "table": "observation_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "depth",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 1,
+              "hint": "Levels shown below the top level (campaign, sampling_log, observation_log, indicator): 0 = the top only, -1 = all. The top always carries the indicator summary of everything below it"
+            },
+            {
+              "parameter": "report_by",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "both",
+              "hint": "indicator, provision or both: report the provisions of each level, the indicator @ provision summary, or both"
+            },
+            {
+              "parameter": "list_samples",
+              "parameter_type": "boolean",
+              "required": false,
+              "default_value": false,
+              "hint": "True lists, for each observation log shown, the samples of its sampling log with and without data, and per indicator the samples with data in the log that lack the indicator"
+            },
+            {
+              "parameter": "output_format",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "both",
+              "hint": "json (nested hierarchy), xlsx (one flat sheet per level, plus indicators, samples_missing and summary) or both"
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data",
+              "hint": "Root directory (relative to the project root); the files are saved under summary/{top level tag}/"
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "File name without extension; default = summary_d{depth}_{report_by}[_samples]"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

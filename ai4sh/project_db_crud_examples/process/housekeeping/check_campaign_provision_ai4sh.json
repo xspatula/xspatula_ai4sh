@@ -1,0 +1,14 @@
+{
+  "process": [
+    {
+      "process": "check_campaign_provision",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "default"
+      }
+    }
+  ]
+}

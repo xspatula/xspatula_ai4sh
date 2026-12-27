@@ -1,0 +1,20 @@
+{
+  "process": [
+    {
+      "process": "summarise_indicators",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "observation_log": "",
+        "depth": 1,
+        "report_by": "both",
+        "list_samples": false,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "default"
+      }
+    }
+  ]
+}

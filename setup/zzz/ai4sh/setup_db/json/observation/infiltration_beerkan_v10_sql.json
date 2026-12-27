@@ -2,7 +2,7 @@
   "process": [
     {
       "process_id": "create_table",
-      "overwrite": true,
+      "overwrite": false,
       "delete": false,
       "parameters": {
         "schema": "observation",

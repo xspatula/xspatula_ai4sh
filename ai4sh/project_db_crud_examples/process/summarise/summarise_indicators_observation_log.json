@@ -1,0 +1,20 @@
+{
+  "process": [
+    {
+      "process": "summarise_indicators",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "",
+        "sampling_log": "ai4sh-se-loennstorp 2024",
+        "observation_log": "ai4sh-se-loennstorp 2024@ai4sh agrolab#ds2",
+        "depth": 1,
+        "report_by": "indicator",
+        "list_samples": true,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "default"
+      }
+    }
+  ]
+}

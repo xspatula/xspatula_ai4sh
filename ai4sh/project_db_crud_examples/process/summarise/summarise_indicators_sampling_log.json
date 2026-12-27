@@ -1,0 +1,20 @@
+{
+  "process": [
+    {
+      "process": "summarise_indicators",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "",
+        "campaign": "",
+        "sampling_log": "ai4sh-se-loennstorp 2024",
+        "observation_log": "",
+        "depth": 2,
+        "report_by": "both",
+        "list_samples": true,
+        "output_format": "both",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "default"
+      }
+    }
+  ]
+}

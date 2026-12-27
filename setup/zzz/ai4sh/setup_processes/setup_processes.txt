@@ -189,6 +189,12 @@ select/compile_model_data_v10_sql.json
 
 search/search_sample_observations_v10_sql.json
 
+search/summarise_indicators_v10_sql.json
+
+### HOUSEKEEPING ###
+
+housekeeping/housekeeping_v10_sql.json
+
 ### CALCULATE ###
 
 calculate/calculate_best_infiltration_v10_sql.json

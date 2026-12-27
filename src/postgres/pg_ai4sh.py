@@ -61,6 +61,45 @@ def Apply_dl_function(dl, function):
     return dl * number
 
 
+# Data kinds counted by the indicator summary (summarise_indicators), one per observation table. Each table is
+# aliased X; OOL (its observation_log) is joined by the caller. indicator/unit are SQL expressions; tables without
+# an indicator report a pseudo-indicator. missing: SQL condition (one %s = the missing-value codes) for values
+# that are a missing-value code, or None. Tables that do not exist in the database are skipped.
+_MEASUREMENT_UNIT_JOIN = ' LEFT JOIN observation_utility.provision_indicator AS OUPI \
+    ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = X.indicator_id \
+    LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id'
+
+_VIA_OBSERVATION = ' INNER JOIN observation.observation AS OO ON OO.id = X.observation_id'
+
+SUMMARY_KINDS = [
+    {'kind': 'measurement', 'table': 'observation_measurement', 'join_obs': _VIA_OBSERVATION,
+     'log': 'OO.observation_log_id', 'sample': 'OO.sample_id', 'obs': 'OO.id',
+     'indicator': 'OUI.name', 'unit': 'OUU.name', 'missing': 'X.value = ANY(%s)',
+     'join': ' INNER JOIN observation_utility.indicator AS OUI ON OUI.id = X.indicator_id' + _MEASUREMENT_UNIT_JOIN},
+    {'kind': 'array', 'table': 'observation_measurement_array', 'join_obs': _VIA_OBSERVATION,
+     'log': 'OO.observation_log_id', 'sample': 'OO.sample_id', 'obs': 'OO.id',
+     'indicator': 'OUI.name', 'unit': 'OUU.name', 'missing': None,
+     'join': ' INNER JOIN observation_utility.indicator AS OUI ON OUI.id = X.indicator_id' + _MEASUREMENT_UNIT_JOIN},
+    {'kind': 'classification', 'table': 'observation_classification', 'join_obs': _VIA_OBSERVATION,
+     'log': 'OO.observation_log_id', 'sample': 'OO.sample_id', 'obs': 'OO.id',
+     'indicator': 'OUI.name', 'unit': "'class'::text", 'missing': None,
+     'join': ' INNER JOIN observation_utility.indicator AS OUI ON OUI.id = X.indicator_id'},
+    {'kind': 'edna', 'table': 'edna_asv_abundance', 'join_obs': _VIA_OBSERVATION,
+     'log': 'OO.observation_log_id', 'sample': 'OO.sample_id', 'obs': 'OO.id',
+     'indicator': "'edna'::text", 'unit': "'asv'::text", 'missing': None, 'join': ''},
+    {'kind': 'spectra', 'table': 'spectra_scan', 'join_obs': _VIA_OBSERVATION,
+     'log': 'OO.observation_log_id', 'sample': 'OO.sample_id', 'obs': 'OO.id',
+     'indicator': "'spectra'::text", 'unit': 'NULL::text', 'missing': None, 'join': ''},
+    {'kind': 'macrofauna', 'table': 'macrofauna', 'join_obs': _VIA_OBSERVATION,
+     'log': 'OO.observation_log_id', 'sample': 'OO.sample_id', 'obs': 'OO.id',
+     'indicator': "'macrofauna'::text", 'unit': 'NULL::text', 'missing': None, 'join': ''},
+    # Beerkan tests refer to the observation log and sample directly, not through observation.observation
+    {'kind': 'beerkan', 'table': 'infiltration_beerkan', 'join_obs': '',
+     'log': 'X.observation_log_id', 'sample': 'X.sample_id', 'obs': 'X.id',
+     'indicator': "'beerkan infiltration'::text", 'unit': 'NULL::text', 'missing': None, 'join': ''},
+]
+
+
 class PG_manage_AI4SH:
     '''
     DB support for setting up process
@@ -1440,6 +1479,138 @@ class PG_manage_AI4SH:
         sql += ' ORDER BY OS.name, OUP.name, OUI.name, OO.subsample, OO.replicate;'
 
         return pg_session_C._Execute_search_all_sql(sql, params) or []
+
+    # ---- Indicator summary and campaign provision housekeeping ----
+
+    def _Retrieve_summary_logs(self, level, record_id, pg_session_C):
+        '''Return the hierarchy below one dataset, campaign, sampling_log or observation_log (level, record_id):
+        one row per observation_log, or per campaign/sampling_log that has none (missing parts are None):
+        (dataset id, name, tag, campaign id, name, tag, sampling_log id, name, tag, observation_log id, name, tag,
+        provision name, provision tag).'''
+
+        level_col = {'dataset': 'OD.id', 'campaign': 'OC.id', 'sampling_log': 'OSL.id',
+                     'observation_log': 'OOL.id'}[level]
+
+        sql = 'SELECT OD.id, OD.name, OD.tag, OC.id, OC.name, OC.tag, OSL.id, OSL.name, OSL.tag, \
+                OOL.id, OOL.name, OOL.tag, OUP.name, OUP.tag \
+            FROM observation.dataset AS OD \
+            LEFT JOIN observation.campaign AS OC ON OC.dataset_id = OD.id \
+            LEFT JOIN observation.sampling_log AS OSL ON OSL.campaign_id = OC.id \
+            LEFT JOIN observation.observation_log AS OOL ON OOL.sampling_log_id = OSL.id \
+            LEFT JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
+            WHERE %s = %%s ORDER BY OD.name, OC.name, OSL.name, OOL.name;' % level_col
+
+        return pg_session_C._Execute_search_all_sql(sql, [int(record_id)]) or []
+
+    def _Summary_kinds(self, pg_session_C):
+        '''The SUMMARY_KINDS whose table exists in the observation schema.'''
+
+        tables = {r[0] for r in pg_session_C._Execute_search_all_sql(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'observation';") or []}
+
+        return [k for k in SUMMARY_KINDS if k['table'] in tables]
+
+    def _Retrieve_summary_counts(self, log_ids, missing_codes, pg_session_C):
+        '''Return (observation_log_id, kind, indicator, unit, n_observations, n_values, n_missing_code) for every
+        indicator recorded in the observation logs log_ids. n_observations counts distinct observations (Beerkan:
+        tests), n_values the data rows (eDNA: ASV abundances), n_missing_code the values equal to a missing-value
+        code.'''
+
+        parts, params = [], []
+
+        for k in self._Summary_kinds(pg_session_C):
+
+            missing = '0'
+
+            if k['missing']:
+
+                missing = 'COUNT(*) FILTER (WHERE %s)' % k['missing']
+
+                params.append(list(missing_codes))
+
+            parts.append("SELECT %(log)s, '%(kind)s'::text, %(indicator)s, %(unit)s, COUNT(DISTINCT %(obs)s), \
+                COUNT(*), %(missing)s \
+                FROM observation.%(table)s AS X%(join_obs)s \
+                INNER JOIN observation.observation_log AS OOL ON OOL.id = %(log)s%(join)s \
+                WHERE %(log)s = ANY(%%s) GROUP BY 1, 2, 3, 4" % dict(k, missing=missing))
+
+            params.append([int(i) for i in log_ids])
+
+        if not parts:
+            return []
+
+        return pg_session_C._Execute_search_all_sql(' UNION ALL '.join(parts) + ' ORDER BY 1, 3;', params) or []
+
+    def _Retrieve_summary_presence(self, log_ids, missing_codes, pg_session_C):
+        '''Return the distinct (observation_log_id, sample_id, indicator) with at least one value that is not a
+        missing-value code, for the observation logs log_ids.'''
+
+        parts, params = [], []
+
+        for k in self._Summary_kinds(pg_session_C):
+
+            sql = 'SELECT DISTINCT %(log)s, %(sample)s, %(indicator)s \
+                FROM observation.%(table)s AS X%(join_obs)s \
+                INNER JOIN observation.observation_log AS OOL ON OOL.id = %(log)s%(join)s \
+                WHERE %(log)s = ANY(%%s)' % k
+
+            params.append([int(i) for i in log_ids])
+
+            if k['missing']:
+
+                sql += ' AND NOT %s' % k['missing']
+
+                params.append(list(missing_codes))
+
+            parts.append(sql)
+
+        if not parts:
+            return []
+
+        return pg_session_C._Execute_search_all_sql(' UNION '.join(parts) + ';', params) or []
+
+    def _Retrieve_samples_of_sampling_logs(self, sampling_log_ids, pg_session_C):
+        '''Return (sampling_log_id, sample_id, sample_name, profile_min, profile_max) for all samples of the sampling
+        logs; the profile is None for a sample without observation.sample_profile.'''
+
+        sql = 'SELECT OS.sampling_log_id, OS.id, OS.name, OSP.profile_min, OSP.profile_max FROM observation.sample AS OS \
+            LEFT JOIN observation.sample_profile AS OSP ON OSP.sample_id = OS.id \
+            WHERE OS.sampling_log_id = ANY(%s) ORDER BY OS.sampling_log_id, OS.name;'
+
+        return pg_session_C._Execute_search_all_sql(sql, [[int(i) for i in sampling_log_ids]]) or []
+
+    def _Retrieve_campaign_provisions(self, campaign_ids, pg_session_C):
+        '''Return (campaign_id, provision_id, provision name, provision tag, provision alias) for the provisions listed
+        as applied in the campaigns (observation.campaign_provision).'''
+
+        sql = 'SELECT OCP.campaign_id, OUP.id, OUP.name, OUP.tag, OUP.alias FROM observation.campaign_provision AS OCP \
+            INNER JOIN observation_utility.provision AS OUP ON OUP.id = OCP.provision_id \
+            WHERE OCP.campaign_id = ANY(%s) ORDER BY OCP.campaign_id, OUP.name;'
+
+        return pg_session_C._Execute_search_all_sql(sql, [[int(i) for i in campaign_ids]]) or []
+
+    def _Retrieve_campaign_depth_limits(self, campaign_ids, pg_session_C):
+        '''Return (campaign_id, provision_id, provision name, provision alias, depth_limit) for the provisions applied to
+        the top layer only (observation.campaign_provision_depth_limit); [] if that table does not exist.'''
+
+        if not pg_session_C._Execute_search_single_sql(
+                "SELECT to_regclass('observation.campaign_provision_depth_limit') IS NOT NULL;")[0]:
+            return []
+
+        sql = 'SELECT OCPDL.campaign_id, OUP.id, OUP.name, OUP.alias, OCPDL.depth_limit \
+            FROM observation.campaign_provision_depth_limit AS OCPDL \
+            INNER JOIN observation_utility.provision AS OUP ON OUP.id = OCPDL.provision_id \
+            WHERE OCPDL.campaign_id = ANY(%s) ORDER BY OCPDL.campaign_id, OUP.name;'
+
+        return pg_session_C._Execute_search_all_sql(sql, [[int(i) for i in campaign_ids]]) or []
+
+    def _Retrieve_provision_aliases(self, names, pg_session_C):
+        '''Return {provision name: alias (or the name if it has no alias)} for the provision names.'''
+
+        recs = pg_session_C._Execute_search_all_sql(
+            'SELECT name, alias FROM observation_utility.provision WHERE name = ANY(%s);', [list(names)]) or []
+
+        return {name: alias or name for name, alias in recs}
 
     def _Retrieve_beerkan_tests(self, sampling_log_id, pg_session_C, samples=None, observation_log_id=None):
         '''Return the raw Beerkan infiltration tests (observation.infiltration_beerkan) of the samples in one sampling
