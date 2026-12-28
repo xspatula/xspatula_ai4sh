@@ -78,12 +78,15 @@ class Process_search(Summarise_indicators_mixin, Process_select):
                                                              indicators, provisions)
 
         columns = ['sampling_log', 'observation_log', 'sample_id', 'sample', 'subsample', 'replicate', 'indicator',
-                   'provision', 'unit', 'value', 'below_dl', 'uncertain', 'observed_at']
+                   'provision', 'unit', 'value', 'below_dl', 'uncertain', 'observed_at', 'sample_tag']
 
         df = pd.DataFrame(recs, columns=columns)
 
         # Report what the filters did not find, so a typo is not read as "no observations"
-        missing = [s for s in samples if s not in set(df['sample'])]
+        # A sample may be given by name or tag (e.g. a LUCAS point id)
+        found = {str(v).lower() for v in df['sample']} | {str(v).lower() for v in df['sample_tag'] if v is not None}
+
+        missing = [s for s in samples if s not in found]
 
         if missing:
 
@@ -112,7 +115,7 @@ class Process_search(Summarise_indicators_mixin, Process_select):
             len(df), df['sample'].nunique(), df['observation_log'].nunique(), sampling_log[1]))
 
         with pd.option_context('display.max_rows', None, 'display.max_columns', None, 'display.width', 250):
-            print(df.drop(columns=['sampling_log', 'sample_id', 'observed_at']).to_string(index=False))
+            print(df.drop(columns=['sampling_log', 'sample_id', 'observed_at', 'sample_tag']).to_string(index=False))
 
         # ---- Save ----
         output_root_fp = self._Param('output_root_fp', './data')

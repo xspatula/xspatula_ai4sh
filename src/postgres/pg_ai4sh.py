@@ -99,9 +99,10 @@ SUMMARY_KINDS = [
      'indicator': "'beerkan infiltration'::text", 'unit': 'NULL::text', 'missing': None, 'join': ''},
 ]
 
-# Landscape observations (landscape.<name>_observation, e.g. landuse, landcover, biogeo16 in LUCAS) refer to the
-# observation log and a geolocation, not a sample: the samples are those of the log's sampling log at that
-# geolocation (observation.sample_geotag). Found at run time by _Summary_kinds; the pseudo-indicator is <name>.
+# Landscape observations (landscape.<name>_observation, e.g. landuse, landcover in LUCAS) refer to the observation
+# log and a geolocation, not a sample: the samples are those of the log's own sampling log at that geolocation
+# (observation.sample_geotag). Found at run time by _Summary_kinds; the pseudo-indicator is <name>. A layer stored
+# under another dataset's sampling log without samples (e.g. biogeo16) is therefore not counted.
 _LANDSCAPE_SAMPLE_JOIN = ' INNER JOIN observation.sample_geotag AS OSGT ON OSGT.geolocation_id = X.geolocation_id \
     INNER JOIN observation.sample AS OS ON OS.id = OSGT.sample_id AND OS.sampling_log_id = OOL.sampling_log_id'
 
@@ -1478,11 +1479,11 @@ class PG_manage_AI4SH:
         for the indicators (name or alias) and/or provisions (name, alias or tag) given; empty lists = all.
 
         One row per measurement: (sampling_log name, observation_log name, sample id, sample name, subsample,
-        replicate, indicator name, provision name, unit name, value, below_dl, uncertain, observed_at). The unit is
+        replicate, indicator name, provision name, unit name, value, below_dl, uncertain, observed_at, sample tag). The unit is
         the one the provision records the indicator in (provision_indicator), as used by the import.
         '''
         sql = 'SELECT OSL.name, OOL.name, OS.id, OS.name, OO.subsample, OO.replicate, OUI.name, OUP.name, OUU.name, \
-                OOM.value, OOM.below_dl, OOM.uncertain, OO.observed_at \
+                OOM.value, OOM.below_dl, OOM.uncertain, OO.observed_at, OS.tag \
             FROM observation.sample AS OS \
             INNER JOIN observation.sampling_log AS OSL ON OSL.id = OS.sampling_log_id \
             INNER JOIN observation.observation AS OO ON OO.sample_id = OS.id \
