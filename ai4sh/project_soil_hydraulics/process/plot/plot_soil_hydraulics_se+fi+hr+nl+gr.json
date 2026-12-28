@@ -1,0 +1,79 @@
+{
+  "process": [
+    {
+      "process": "plot_soil_hydraulics",
+      "parameters": {
+        "project_root_fp": "./project_soil_hydraulics/data",
+        "dataframe": "swc_se-loennstorp_2024",
+        "plot_type": "",
+        "colormap": "jet",
+        "sample_legend": "first",
+        "mark_uncertain": true,
+        "ptf_curves": false,
+        "ksat_bin_width": 2,
+        "show": true,
+        "save": true
+      }
+    },
+     {
+      "process": "plot_soil_hydraulics",
+      "parameters": {
+        "project_root_fp": "./project_soil_hydraulics/data",
+        "dataframe": "swc_fi-jokioinen_2024",
+        "plot_type": "",
+        "colormap": "jet",
+        "sample_legend": "first",
+        "mark_uncertain": true,
+        "ptf_curves": false,
+        "ksat_bin_width": 2,
+        "show": true,
+        "save": true
+      }
+    },
+     {
+      "process": "plot_soil_hydraulics",
+      "parameters": {
+        "project_root_fp": "./project_soil_hydraulics/data",
+        "dataframe": "swc_hr-neretva_2024",
+        "plot_type": "",
+        "colormap": "jet",
+        "sample_legend": "first",
+        "mark_uncertain": true,
+        "ptf_curves": false,
+        "ksat_bin_width": 2,
+        "show": true,
+        "save": true
+      }
+    },
+     {
+      "process": "plot_soil_hydraulics",
+      "parameters": {
+        "project_root_fp": "./project_soil_hydraulics/data",
+        "dataframe": "swc_nl-boermarke-zeijen_2025",
+        "plot_type": "",
+        "colormap": "jet",
+        "sample_legend": "first",
+        "mark_uncertain": true,
+        "ptf_curves": false,
+        "ksat_bin_width": 2,
+        "show": true,
+        "save": true
+      }
+    },
+     {
+      "process": "plot_soil_hydraulics",
+      "parameters": {
+        "project_root_fp": "./project_soil_hydraulics/data",
+        "dataframe": "swc_gr-zazari_2025",
+        "plot_type": "",
+        "colormap": "jet",
+        "sample_legend": "first",
+        "mark_uncertain": true,
+        "ptf_curves": false,
+        "ksat_bin_width": 2,
+        "show": true,
+        "save": true
+      }
+    }
+  ]
+}
