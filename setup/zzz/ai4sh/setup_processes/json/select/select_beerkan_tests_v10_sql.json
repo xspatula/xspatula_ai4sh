@@ -1,0 +1,119 @@
+{
+  "process": [
+    {
+      "process": "add_process",
+      "overwrite": false,
+      "parameters": {
+        "root_process": "select_data",
+        "process": "select_beerkan_tests",
+        "min_user_stratum": 1,
+        "title": "Select Beerkan tests",
+        "label": "Select the inputs of the raw Beerkan infiltration tests in scope (initial, final and change of soil moisture, bulk density, number of pours, test seconds, ring diameter, water volume), one row per test with the sample keys; saved as Parquet for e.g. correlate_features"
+      },
+      "nodes": [
+        {
+          "parent": "process",
+          "element": "parameters",
+          "parameter": [
+            {
+              "parameter": "dataset",
+              "parameter_type": "text",
+              "required": true,
+              "default_value": "",
+              "hint": "Name, tag or alias of the dataset to query",
+              "schema_table": {
+                "schema": "observation",
+                "table": "dataset",
+                "write": false
+              }
+            },
+            {
+              "parameter": "campaign",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: restrict to a single campaign (name, tag or alias) within the dataset",
+              "schema_table": {
+                "schema": "observation",
+                "table": "campaign",
+                "write": false
+              }
+            },
+            {
+              "parameter": "sampling_log",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: restrict to a single sampling_log (name or tag) within the dataset/campaign",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sampling_log",
+                "write": false
+              }
+            },
+            {
+              "parameter": "sample_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Optional: restrict to a list of sample names (output sub path then ends with sample_select)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "min_profile",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 0,
+              "hint": "Minimum soil profile depth (cm); samples with profile_min shallower than this are excluded",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample_profile",
+                "write": false
+              }
+            },
+            {
+              "parameter": "max_profile",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 20,
+              "hint": "Maximum soil profile depth (cm); samples with profile_max deeper than this are excluded",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample_profile",
+                "write": false
+              }
+            },
+            {
+              "parameter": "output_root_fp",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "./data",
+              "hint": "Root directory (relative to the project root); saved under beerkan/{scope tag}/",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "output_name",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "default",
+              "hint": "Name of the Parquet; default = beerkan_tests",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

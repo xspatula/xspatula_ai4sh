@@ -1,0 +1,28 @@
+{
+  "process": [
+    {
+      "process": "select_observations",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "min_profile": 0,
+        "max_profile": 20,
+        "provision": "euptfv2 xspatula",
+        "indicator_array": [
+          "saturated water content",
+          "field capacity",
+          "wilting point",
+          "plant available water",
+          "saturated hydraulic conductivity"
+        ],
+        "observation_log_array": "",
+        "output_root_fp": "./project_soil_hydraulics/data",
+        "output_name": "swc_euptfv2",
+        "exclude_below_dl": false,
+        "exclude_uncertain": false
+      }
+    }
+  ]
+}

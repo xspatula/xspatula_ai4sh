@@ -177,6 +177,8 @@ select/compile_dataset_v10_sql.json
 
 select/select_observations_v10_sql.json
 
+select/select_beerkan_tests_v10_sql.json
+
 select/select_edna_asv_v10_sql.json
 
 select/identify_covariates_v10_sql.json

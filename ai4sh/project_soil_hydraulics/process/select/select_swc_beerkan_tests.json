@@ -1,0 +1,18 @@
+{
+  "process": [
+    {
+      "process": "select_beerkan_tests",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "sample_array": "",
+        "min_profile": 0,
+        "max_profile": 20,
+        "output_root_fp": "./project_soil_hydraulics/data",
+        "output_name": "beerkan_tests"
+      }
+    }
+  ]
+}

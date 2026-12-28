@@ -233,6 +233,10 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
 
             self._Compile_model_data()
 
+        elif process == 'select_beerkan_tests':
+
+            self._Select_beerkan_tests()
+
         else:
             raise ValueError('Unknown process type: %s' % process)
 
@@ -1949,6 +1953,103 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         if any(n_uncertain.values()):
             print('    Uncertain (?value, or negative recording stored as absolute): %s' % ', '.join(
                 '%s %d' % kv for kv in n_uncertain.items() if kv[1]))
+
+    def _Select_beerkan_tests(self):
+        '''Select the inputs of the raw Beerkan infiltration tests (observation.infiltration_beerkan) of the samples
+        in scope: one row per test with the sample key columns, observation log, subsample, replicate and
+
+            initial soil moisture, final soil moisture, soil moisture change (final - initial; volume fractions),
+            beerkan bulk density (the initial bulk density of the test, else the final), n pours, test seconds
+            (sum of the pour times), ring diameter, water volume.
+
+        These are measured conditions of the test, not indicators, so select_indicator_only does not reach them. Used
+        as features for correlate_features (e.g. initial soil moisture against the infiltration depths). Saved as
+        {output_root_fp}/beerkan/{scope tag}/{output_name}.parquet (+ .json), default output_name beerkan_tests.
+        '''
+        scope_D = self._Resolve_scope()
+
+        if not scope_D:
+            return
+
+        recs = self.pg_ai4sh_C._Retrieve_beerkan_tests_for_scope(scope_D, self.pg_session_C)
+
+        if not recs:
+
+            print('    ⚠️  No Beerkan tests found for %s' % scope_D['scope_tag'])
+
+            return
+
+        def _f(v):
+            return float(v) if v is not None else np.nan
+
+        rows = []
+
+        for (log, sample_id, _name, subsample, replicate, theta_0, theta_final, bd_unit, bd_initial, bd_final,
+             ring_unit, ring, water_unit, water, pours, observed_at) in recs:
+
+            pours = [float(x) for x in (pours or []) if x is not None]
+
+            rows.append({'sample_id': sample_id, 'observation_log_name': log, 'subsample': subsample,
+                         'replicate': replicate, 'observed_at': observed_at,
+                         'initial soil moisture': _f(theta_0), 'final soil moisture': _f(theta_final),
+                         'soil moisture change': _f(theta_final) - _f(theta_0),
+                         'beerkan bulk density': _f(bd_initial) if bd_initial is not None else _f(bd_final),
+                         'n pours': float(len(pours)), 'test seconds': float(sum(pours)) if pours else np.nan,
+                         'ring diameter': _f(ring), 'water volume': _f(water),
+                         '_units': (bd_unit, ring_unit, water_unit)})
+
+        df = pd.DataFrame(rows)
+
+        bd_unit, ring_unit, water_unit = df['_units'].iloc[0]
+
+        df = df.drop(columns='_units')
+
+        keys_df = pd.DataFrame(self.pg_ai4sh_C._Retrieve_sample_keys_for_scope(scope_D, self.pg_session_C),
+                               columns=KEY_COLUMNS)
+
+        df = keys_df.merge(df, on='sample_id', how='inner')
+
+        df['dataset_tag'] = scope_D['dataset'][2]
+
+        units_D = {'initial soil moisture': 'vol*vol^-1', 'final soil moisture': 'vol*vol^-1',
+                   'soil moisture change': 'vol*vol^-1', 'beerkan bulk density': bd_unit or '', 'n pours': 'count',
+                   'test seconds': 's', 'ring diameter': ring_unit or '', 'water volume': water_unit or ''}
+
+        root_fp = self._Param('output_root_fp', 'default')
+
+        root_fp = './data' if root_fp in ('', 'default') else root_fp
+
+        if self.project_root_FP and not os.path.isabs(root_fp):
+            root_fp = Get_project_path(self.project_root_FP, root_fp)
+
+        output_name = self._Param('output_name', 'default')
+
+        output_name = 'beerkan_tests' if output_name in ('', 'default') else output_name
+
+        out_dir = os.path.join(root_fp, 'beerkan', scope_D['scope_tag'])
+
+        data_fpn = os.path.join(out_dir, '%s.parquet' % output_name)
+
+        if os.path.exists(data_fpn) and not self.process_S.process.overwrite:
+
+            print('    Selection already exists, skipping: %s' % data_fpn)
+
+            return
+
+        os.makedirs(out_dir, exist_ok=True)
+
+        Save_parquet_with_units(df.reset_index(drop=True), data_fpn, units_D)
+
+        Dump_json(os.path.join(out_dir, '%s.json' % output_name), {
+            'role': 'beerkan', 'process': 'select_beerkan_tests', 'scope_tag': scope_D['scope_tag'],
+            'output_name': output_name, 'units': units_D, 'n_tests': len(df),
+            'n_samples': int(df['sample_id'].nunique()),
+            'sampling_logs': sorted(df['sampling_log_tag'].dropna().unique().tolist())}, verbose=self.verbose)
+
+        Register_parquet(data_fpn, self.process_S.process.process, 'beerkan: %d tests' % len(df))
+
+        print('    Saved %d Beerkan tests (%d samples, %d sampling logs) → %s' % (
+            len(df), df['sample_id'].nunique(), df['sampling_log_tag'].nunique(), data_fpn))
 
     # ------------------------------------------------------------------
     # Compile

@@ -1838,6 +1838,33 @@ class PG_manage_AI4SH:
 
         return pg_session_C._Execute_search_all_sql(sql, params) or []
 
+    def _Retrieve_beerkan_tests_for_scope(self, scope_D, pg_session_C):
+        '''The raw Beerkan tests of all samples in scope (select_beerkan_tests), in the row layout of
+        _Retrieve_beerkan_tests: (observation log name, sample id, sample name, subsample, replicate, initial and final
+        soil moisture, bulk density unit name, initial and final bulk density, ring diameter unit name, ring diameter,
+        water volume unit name, water volume, pour times array (s), observed_at). Empty if the table is missing.'''
+
+        if not pg_session_C._Execute_search_single_sql(
+                "SELECT to_regclass('observation.infiltration_beerkan') IS NOT NULL;")[0]:
+            return []
+
+        scope_sql, params = self._Scope_sql(scope_D)
+
+        sql = 'SELECT OOL.name, OS.id, OS.name, OIB.subsample, OIB.replicate, \
+                OIB.initial_soil_moisture_volume_fraction, OIB.final_soil_moisture_volume_fraction, \
+                BDU.name, OIB.initial_bulk_density, OIB.final_bulk_density, \
+                RDU.name, OIB.ring_diameter, WVU.name, OIB.water_volume, \
+                OIB.water_unit_infiltration_time_seconds_array, OIB.observed_at \
+            FROM observation.infiltration_beerkan AS OIB \
+            INNER JOIN observation.sample AS OS ON OS.id = OIB.sample_id \
+            INNER JOIN observation.observation_log AS OOL ON OOL.id = OIB.observation_log_id \
+            LEFT JOIN observation_utility.unit AS BDU ON BDU.id = OIB.bulk_density_unit_id \
+            LEFT JOIN observation_utility.unit AS RDU ON RDU.id = OIB.ring_diameter_unit_id \
+            LEFT JOIN observation_utility.unit AS WVU ON WVU.id = OIB.water_volume_unit_id \
+            WHERE OS.id IN (%s) ORDER BY OS.id, OIB.subsample, OIB.replicate;' % scope_sql
+
+        return pg_session_C._Execute_search_all_sql(sql, params) or []
+
     def _Retrieve_sample_texture(self, sample_ids, provision_id, indicators, pg_session_C):
         '''Return the particle size (texture) measurements of the samples from one provision (e.g. the wetlab).
 

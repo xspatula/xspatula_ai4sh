@@ -1,0 +1,57 @@
+{
+  "process": [
+    {
+      "process": "correlate_features",
+      "parameters": {
+        "target_root_fp": "./project_soil_hydraulics/data/observation/best-steady-xspatula/ai4sh",
+        "target_dataframe": "swc_best",
+        "target_array": [
+          "saturated water content",
+          "field capacity",
+          "wilting point",
+          "plant available water",
+          "saturated hydraulic conductivity"
+        ],
+        "spearman": true,
+        "pearson": true,
+        "test_size": 0,
+        "min_n": 10,
+        "alpha": 0.05,
+        "fdr": "bh",
+        "feature_root_fp": "./project_soil_hydraulics/data/observation/euptfv2-xspatula/ai4sh",
+        "feature_dataframe": "swc_euptfv2",
+        "feature_array": [
+          "saturated water content",
+          "field capacity",
+          "wilting point",
+          "plant available water",
+          "saturated hydraulic conductivity"
+        ],
+        "exclude_feature_array": "",
+        "match_level": "sample",
+        "group_by": "sampling_log",
+        "min_group_n": 6,
+        "derived_features": "",
+        "feature_prefix": "euptfv2",
+        "report": "matrix",
+        "top_n": 0,
+        "output_root_fp": "./project_soil_hydraulics/data/correlation",
+        "show": true,
+        "save": true,
+        "plot_format": [
+          "png",
+          "pdf"
+        ],
+        "output_name": "swc_best_vs_euptfv2_pairs",
+        "scatter_array": [
+          "saturated water content vs euptfv2 saturated water content",
+          "saturated water content vs euptfv2 saturated hydraulic conductivity",
+          "field capacity vs euptfv2 field capacity",
+          "wilting point vs euptfv2 wilting point",
+          "plant available water vs euptfv2 plant available water",
+          "saturated hydraulic conductivity vs euptfv2 saturated hydraulic conductivity"
+        ]
+      }
+    }
+  ]
+}

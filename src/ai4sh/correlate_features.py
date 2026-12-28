@@ -24,6 +24,17 @@ p from the t distribution with n-2 degrees of freedom (as scipy spearmanr/pearso
 target and method (fdr none: q = p). A pair is significant when q of the primary method (spearman if on, else
 pearson) < alpha.
 
+Matching and sites (2026-12-28, for the soil water capacity correlations):
+- match_level sample (default): targets and features of the same sample_id. point: of the same sampling point,
+  i.e. sampling_log_tag + the sample name before "@" (1-sand@0-20 and 1-sand@20-50 are point 1-sand); the feature
+  columns are pivoted by depth (clay@0-20, clay@20-50). No holdout with point.
+- derived_features "sand = fine sand + coarse sand; silt = fine silt + coarse silt": sums added to the features
+  (NaN if a part is missing), before the depth pivot.
+- group_by sampling_log: each pair is also correlated within sites ({method}-within): site means removed (Spearman
+  ranked within site first), only sites with >= min_group_n pairs (default 6), permutation p within sites, BH per
+  target. Pooled r across sites is mostly site differences; the within-site r is the soil effect. All sites stay in
+  the pooled r. The csv gets r/p/q/n_{method}-within and n_groups_{method}-within; the matrix one panel per method.
+
 report:
 - matrix  heatmap targets x features (r, * where q < alpha), all pairs listed; for few features (indexes)
 - top     per target the top_n significant features by |r| as bars (0 = all significant); for taxa.
@@ -145,6 +156,131 @@ def Correlate(y, X, method):
     p[np.isnan(r)] = np.nan
 
     return r, p, n
+
+
+def Point_of(sample_name):
+    '''The sampling point of a sample name: the part before "@" (1-sand@0-20 and 1-sand@20-50 -> 1-sand).'''
+
+    return str(sample_name).split('@')[0].strip()
+
+
+def Depth_label(profile_min, profile_max):
+    '''Depth label of a sample from its profile, e.g. "0-20" (cm, integers where whole).'''
+
+    def _fmt(v):
+
+        v = float(v)
+
+        return '%d' % v if v.is_integer() else '%g' % v
+
+    try:
+        return '%s-%s' % (_fmt(profile_min), _fmt(profile_max))
+
+    except (TypeError, ValueError):
+        return 'nodepth'
+
+
+def Depth_sort_key(depth):
+    '''Sort key of a depth label "0-20": (upper limit, lower limit); unparsable labels last.'''
+
+    try:
+        top, bottom = (float(x) for x in str(depth).split('-', 1))
+
+        return (0, top, bottom)
+
+    except ValueError:
+        return (1, 0.0, 0.0)
+
+
+def Parse_derived_features(raw):
+    '''derived_features "sand = fine sand + coarse sand; silt = fine silt + coarse silt" -> {name: [parts]}.
+    Text, not JSON, because process text parameters may arrive lowercased and quoted JSON is awkward in a job.'''
+
+    derived_D = {}
+
+    for item in str(raw or '').split(';'):
+
+        if '=' not in item:
+            continue
+
+        name, parts = item.split('=', 1)
+
+        parts = [x.strip() for x in parts.split('+') if x.strip()]
+
+        if name.strip() and parts:
+            derived_D[name.strip()] = parts
+
+    return derived_D
+
+
+def Correlate_within(y, X, groups, method, min_group_n, n_perm=4999, seed=0):
+    '''Within-group correlation of y with each column of X: the group (e.g. site) means are removed, so between-group
+    differences do not count. Spearman ranks within each group first. Pairwise: only rows where both values exist;
+    groups with fewer than min_group_n such rows are left out.
+
+    p is a permutation p: x is shuffled within each group n_perm times (exchangeable within a site under no
+    within-site association), two-sided, p = (1 + #|r_perm| >= |r|) / (1 + n_perm). The t approximation was too
+    liberal for Spearman with small groups (8 % false positives at alpha 0.05 in a simulation with groups of 8 and
+    15). Returns (r, p, n, n_groups) arrays.'''
+
+    rng = np.random.default_rng(seed)
+
+    m = X.shape[1]
+
+    r, p = np.full(m, np.nan), np.full(m, np.nan)
+
+    n_out, g_out = np.zeros(m, dtype=int), np.zeros(m, dtype=int)
+
+    groups = np.asarray(groups)
+
+    for j in range(m):
+
+        x = X[:, j]
+
+        ok = ~np.isnan(y) & ~np.isnan(x)
+
+        frame = pd.DataFrame({'y': y[ok], 'x': x[ok], 'g': groups[ok]})
+
+        counts = frame['g'].value_counts()
+
+        frame = frame[frame['g'].isin(counts[counts >= min_group_n].index)]
+
+        n, g = len(frame), frame['g'].nunique()
+
+        n_out[j], g_out[j] = n, g
+
+        if g == 0 or n - 1 - g < 1:
+            continue
+
+        if method == 'spearman':
+            frame[['y', 'x']] = frame.groupby('g')[['y', 'x']].rank()
+
+        yc = (frame['y'] - frame.groupby('g')['y'].transform('mean')).values
+
+        xc = (frame['x'] - frame.groupby('g')['x'].transform('mean')).values
+
+        denom = np.sqrt((yc ** 2).sum() * (xc ** 2).sum())
+
+        if denom == 0:
+            continue
+
+        r[j] = float((yc * xc).sum() / denom)
+
+        # permutations within groups: centring (and ranks) are unchanged by a shuffle inside a group, so r_perm is
+        # yc . xc[perm] / denom
+        perm_idx = np.tile(np.arange(n), (n_perm, 1))
+
+        for idx in frame.groupby('g').indices.values():
+
+            block = np.tile(idx, (n_perm, 1))
+
+            perm_idx[:, idx] = rng.permuted(block, axis=1)
+
+        r_perm = (xc[perm_idx] @ yc) / denom
+
+        p[j] = float((1 + np.sum(np.abs(r_perm) >= abs(r[j]) - 1e-12)) / (1 + n_perm))
+
+    return r, p, n_out, g_out
 
 
 def _Corr_block(y, X, method):
@@ -513,13 +649,36 @@ class Correlate_features_mixin:
 
         show, save = self._Cf_bool('show', True), self._Cf_bool('save', False)
 
-        # ---- target: mean per sample ----
+        # match_level point: targets and features of the same sampling point (sampling log + the sample name before
+        # "@") are paired, and the feature columns get the depth: clay@0-20, clay@20-50 (e.g. infiltration tests at
+        # 0-20 cm against the texture of both depths of the point)
+        match_level = str(self._Cf_param('match_level', 'sample')).lower()
+
+        group_by = str(self._Cf_param('group_by', 'none')).lower()
+
+        min_group_n = int(self._Cf_param('min_group_n', 6))
+
+        derived_D = Parse_derived_features(self._Cf_param('derived_features', ''))
+
+        if match_level not in ('sample', 'point') or group_by not in ('none', 'sampling_log'):
+
+            print('    ❌ ERROR: match_level must be sample or point, group_by none or sampling_log')
+
+            return
+
+        if match_level == 'point' and test_size > 0:
+
+            print('    ⚠️  match_level point: test_size %s ignored (no holdout)' % test_size)
+
+            test_size = 0
+
+        # ---- target: mean per sample (or per point) ----
         loaded = self._Cf_load('target_root_fp', 'target_dataframe')
 
         if loaded is None:
             return
 
-        t_df, t_companion_D, t_stem, _ = loaded
+        t_df, t_companion_D, t_stem, t_fpn = loaded
 
         targets = self._Cf_columns(t_df, getattr(p, 'target_array', ''))
 
@@ -529,9 +688,33 @@ class Correlate_features_mixin:
 
             return
 
-        target_df = t_df.groupby('sample_id')[targets].mean()
+        needed = (['sampling_log_tag', 'sample_name'] if match_level == 'point' else []) + \
+            (['sampling_log_tag'] if group_by == 'sampling_log' else [])
+
+        missing = [c for c in dict.fromkeys(needed) if c not in t_df.columns]
+
+        if missing:
+
+            print('    ❌ ERROR: %s needs the column(s) %s in the target selection' % (
+                'match_level point' if match_level == 'point' else 'group_by', missing))
+
+            return
+
+        if match_level == 'point':
+
+            t_df = t_df.assign(match_key=t_df['sampling_log_tag'].astype(str) + '|' + t_df['sample_name'].map(Point_of))
+
+            key_col = 'match_key'
+
+        else:
+            key_col = 'sample_id'
+
+        target_df = t_df.groupby(key_col)[targets].mean()
 
         target_df = target_df[target_df.notna().any(axis=1)]
+
+        # site of each key, for group_by sampling_log
+        group_S = t_df.groupby(key_col)['sampling_log_tag'].first() if group_by == 'sampling_log' else None
 
         if test_size > 0:
 
@@ -556,13 +739,32 @@ class Correlate_features_mixin:
         if loaded is None:
             return
 
-        f_df, f_companion_D, f_stem, _ = loaded
+        f_df, f_companion_D, f_stem, f_fpn = loaded
 
         is_taxa = f_companion_D.get('role') == 'edna_asv' or {'asv_key', 'lineage'} <= set(f_df.columns)
 
         self.cf_lineage_D = {}
 
         info_D = {}
+
+        if is_taxa and match_level == 'point':
+
+            print('    ❌ ERROR: match_level point is for indicator features, not eDNA taxa')
+
+            return
+
+        # derived_features: sums of feature columns (e.g. sand = fine sand + coarse sand); NaN if a part is missing
+        for name, parts in derived_D.items():
+
+            absent = [c for c in parts if c not in f_df.columns]
+
+            if absent:
+
+                print('    ⚠️  derived feature "%s": %s not in %s - skipped' % (name, absent, f_stem))
+
+                continue
+
+            f_df[name] = f_df[parts].sum(axis=1, min_count=len(parts))
 
         if is_taxa:
 
@@ -598,7 +800,10 @@ class Correlate_features_mixin:
 
             features = self._Cf_columns(f_df, getattr(p, 'feature_array', ''))
 
-            features = [c for c in features if c not in targets]
+            # A column that is also a target is skipped only when target and feature are the same file; from another
+            # file it is another measurement of the same indicator (e.g. BEST vs euptfv2 field capacity)
+            if os.path.abspath(t_fpn) == os.path.abspath(f_fpn):
+                features = [c for c in features if c not in targets]
 
             # exclude_feature_array: names or glob patterns never correlated (e.g. covered by another run)
             excluded = self._Parse_chemometrics_array(getattr(p, 'exclude_feature_array', ''))
@@ -617,13 +822,74 @@ class Correlate_features_mixin:
 
                 return
 
-            wide = f_df.groupby('sample_id')[features].mean()
+            if match_level == 'point':
+
+                absent = [c for c in ('sampling_log_tag', 'sample_name', 'profile_min', 'profile_max')
+                          if c not in f_df.columns]
+
+                if absent:
+
+                    print('    ❌ ERROR: match_level point needs the column(s) %s in the feature selection' % absent)
+
+                    return
+
+                f_df = f_df.assign(
+                    match_key=f_df['sampling_log_tag'].astype(str) + '|' + f_df['sample_name'].map(Point_of),
+                    depth=[Depth_label(a, b) for a, b in zip(f_df['profile_min'], f_df['profile_max'])])
+
+                # depth_array: the depths to use (e.g. 0-20, 20-50; one depth is fine); empty = every depth
+                wanted_depths = [Depth_label(*d.split('-', 1)) if '-' in d else d
+                                 for d in self._Parse_chemometrics_array(getattr(p, 'depth_array', ''))]
+
+                if wanted_depths:
+
+                    absent = [d for d in wanted_depths if d not in set(f_df['depth'])]
+
+                    if absent:
+                        print('    ⚠️  depth_array: no feature samples at %s' % absent)
+
+                    f_df = f_df[f_df['depth'].isin(wanted_depths)]
+
+                # only the points of the targets: features of other sites or points never pair with a target
+                f_df = f_df[f_df['match_key'].isin(target_df.index)]
+
+                long_wide = f_df.groupby(['match_key', 'depth'])[features].mean().unstack('depth')
+
+                # columns from the topmost to the deepest depth (by upper, then lower limit: 0-5, 0-20, 5-10, 20-50,
+                # 20-60), and within a depth the features in their given order
+                depths = sorted(long_wide.columns.get_level_values('depth').unique(), key=Depth_sort_key)
+
+                columns = [(f, d) for d in depths for f in features if (f, d) in long_wide.columns
+                           and long_wide[(f, d)].notna().any()]
+
+                wide = long_wide[columns]
+
+                wide.columns = ['%s@%s' % (f, d) for f, d in columns]
+
+                features = list(wide.columns)
+
+            else:
+                wide = f_df.groupby('sample_id')[features].mean()
+
+            # feature_prefix: renames the feature columns (e.g. "euptfv2 " -> euptfv2 field capacity), so a feature
+            # named like a target stays apart in the output
+            prefix = str(getattr(p, 'feature_prefix', '') or '').strip()
+
+            if prefix:
+
+                # a space after the prefix unless it ends in a separator (parameters may arrive stripped)
+                prefix += '' if prefix.endswith(('_', '-', '@', ':', '.')) else ' '
+
+                wide = wide.rename(columns=lambda c: prefix + c)
+
+                features = [prefix + c for c in features]
 
             feature_D = {m: wide for m in methods}
 
             label_D = {c: c for c in features}
 
-            group_txt = '%d features from %s' % (len(features), f_stem)
+            group_txt = '%d features from %s' % (len(features), f_stem) + (
+                ' (matched by sampling point)' if match_level == 'point' else '')
 
         # ---- correlate: pairwise per target and method ----
         rows = []
@@ -651,13 +917,41 @@ class Correlate_features_mixin:
                 q = Bh_fdr(pv) if fdr == 'bh' else pv.copy()
 
                 for j, feature in enumerate(features):
-                    rows.append((target, feature, method, r[j] if tested[j] else np.nan, pv[j], q[j], int(n[j])))
+                    rows.append((target, feature, method, r[j] if tested[j] else np.nan, pv[j], q[j], int(n[j]),
+                                 np.nan))
 
-        long_res = pd.DataFrame(rows, columns=['target', 'feature', 'method', 'r', 'p', 'q', 'n'])
+                # group_by sampling_log: the same pair within sites ({method}-within), site means removed; only
+                # sites with >= min_group_n pairs; BH over the features of this target, as for the pooled r
+                if group_S is not None:
 
-        res = long_res.pivot(index=['target', 'feature'], columns='method', values=['r', 'p', 'q', 'n'])
+                    rw, pw, nw, gw = Correlate_within(y.values, X.values, group_S.reindex(X.index).values, method,
+                                                      min_group_n)
+
+                    tested_w = nw >= min_n
+
+                    pw = np.where(tested_w, pw, np.nan)
+
+                    qw = Bh_fdr(pw) if fdr == 'bh' else pw.copy()
+
+                    for j, feature in enumerate(features):
+                        rows.append((target, feature, '%s-within' % method, rw[j] if tested_w[j] else np.nan, pw[j],
+                                     qw[j], int(nw[j]), int(gw[j])))
+
+        long_res = pd.DataFrame(rows, columns=['target', 'feature', 'method', 'r', 'p', 'q', 'n', 'n_groups'])
+
+        if group_S is None:
+            long_res = long_res.drop(columns='n_groups')
+
+        # methods shown in the print, matrix and csv: the pooled ones, then the within-site ones
+        report_methods = methods + (['%s-within' % m for m in methods] if group_S is not None else [])
+
+        res = long_res.pivot(index=['target', 'feature'], columns='method',
+                             values=[v for v in ('r', 'p', 'q', 'n', 'n_groups') if v in long_res.columns])
 
         res.columns = ['%s_%s' % (v, m) for v, m in res.columns]
+
+        # n_groups exists only for the within-site methods
+        res = res.drop(columns=[c for c in res.columns if c.startswith('n_groups_') and not c.endswith('-within')])
 
         res = res.reset_index()
 
@@ -713,6 +1007,9 @@ class Correlate_features_mixin:
         ann = '%s; %s; min_n %d; %s q < %.2f (%s)' % (group_txt, holdout_txt, min_n, primary, alpha,
                                                        'Benjamini-Hochberg' if fdr == 'bh' else 'no FDR')
 
+        if group_S is not None:
+            ann += '; within sites: site means removed, sites with >= %d pairs (%s-within)' % (min_group_n, primary)
+
         print('    %s vs %s' % (t_stem, group_txt))
 
         print('    %s' % ann)
@@ -736,17 +1033,25 @@ class Correlate_features_mixin:
 
             for _, row in show_df.iterrows():
 
-                txt = '  '.join('%s r %+.2f q %.3g' % (m[:2], row['r_%s' % m], row['q_%s' % m]) for m in methods)
+                txt = '  '.join('%s r %+.2f q %.3g' % (m[:2] + ('w' if m.endswith('-within') else ''),
+                                                      row['r_%s' % m], row['q_%s' % m]) for m in report_methods)
 
                 print('        %s %-45s n %3d  %s' % ('*' if row['significant'] else ' ', str(row['label'])[:45],
                                                     row['n_%s' % primary], txt))
 
         if report == 'matrix':
-            self._Cf_plot_matrix(res, targets, features, label_D, methods, alpha, primary, ann, t_stem, f_stem,
-                                 show, save, out_dir, output_name)
+            self._Cf_plot_matrix(res, targets, features, label_D, report_methods, alpha, primary, ann, t_stem,
+                                 f_stem, show, save, out_dir, output_name)
         else:
             self._Cf_plot_top(res, targets, methods, primary, ann, f_stem, show, save, out_dir, output_name,
                               positive_only)
+
+        # scatter_array: "target vs feature" pairs drawn as scatter plots, coloured by site
+        pairs = self._Parse_chemometrics_array(getattr(p, 'scatter_array', ''))
+
+        if pairs:
+            self._Cf_plot_scatter(pairs, res, target_df, feature_D, group_S, primary, report_methods, ann, show, save,
+                                  out_dir, output_name)
 
         if save:
 
@@ -766,6 +1071,8 @@ class Correlate_features_mixin:
                 'min_prevalence': float(self._Cf_param('min_prevalence', 0.2)) if is_taxa else None,
                 'test_size': test_size, 'min_n': min_n, 'alpha': alpha, 'fdr': fdr, 'top_n': top_n,
                 'positive_correlations_first': positive_first, 'positive_only': positive_only,
+                'match_level': match_level, 'group_by': group_by, 'min_group_n': min_group_n,
+                'derived_features': derived_D,
                 'holdout': {'rule': 'Holdout_test_mask on the target samples (rows with any target value)',
                             'n_target_samples': len(target_df) + len(test_ids), 'n_test': len(test_ids),
                             'test_sample_ids': test_ids},
@@ -813,6 +1120,121 @@ class Correlate_features_mixin:
             plt.show()
         else:
             plt.close(fig)
+
+    def _Cf_plot_scatter(self, pairs, res, target_df, feature_D, group_S, primary, methods, ann, show, save, out_dir,
+                         output_name):
+        '''Scatter plots of "target vs feature" pairs (scatter_array): one panel per pair, the matched values (the
+        same as in the correlation), coloured by sampling log (site) when group_by is set, with a least-squares line
+        per site (dashed, sites with >= 3 points) and over all points (black). The title gives n and r of each method
+        (pooled and within-site). Saved as {output_name}_scatter.png/.pdf/.svg.'''
+
+        idx = res.set_index(['target', 'feature'])
+
+        panels = []
+
+        for pair in pairs:
+
+            if ' vs ' not in pair:
+
+                print('    ⚠️  scatter_array: "%s" is not "target vs feature" - skipped' % pair)
+
+                continue
+
+            target, feature = (x.strip() for x in pair.split(' vs ', 1))
+
+            if target not in target_df.columns or feature not in feature_D[primary].columns:
+
+                print('    ⚠️  scatter_array: "%s" - %s not found - skipped' % (
+                    pair, 'target' if target not in target_df.columns else 'feature'))
+
+                continue
+
+            panels.append((target, feature))
+
+        if not panels:
+            return
+
+        ncols = min(3, len(panels))
+
+        nrows = int(np.ceil(len(panels) / ncols))
+
+        fig, axes = plt.subplots(nrows, ncols, figsize=(4.6 * ncols, 4.0 * nrows + 0.6), squeeze=False)
+
+        sites = sorted(group_S.dropna().unique()) if group_S is not None else []
+
+        cmap = plt.get_cmap('tab10')
+
+        colour_D = {site: cmap(i % 10) for i, site in enumerate(sites)}
+
+        for ax, (target, feature) in zip(axes.flat, panels):
+
+            x = feature_D[primary][feature].reindex(target_df.index)
+
+            y = target_df[target]
+
+            ok = x.notna() & y.notna()
+
+            x, y = x[ok], y[ok]
+
+            groups = group_S.reindex(x.index) if group_S is not None else pd.Series('all', index=x.index)
+
+            for site, sub in pd.DataFrame({'x': x, 'y': y, 'g': groups}).groupby('g'):
+
+                colour = colour_D.get(site, 'tab:blue')
+
+                ax.scatter(sub['x'], sub['y'], s=28, color=colour, edgecolor='k', linewidth=0.4,
+                           label='%s (%d)' % (site, len(sub)))
+
+                if group_S is not None and len(sub) >= 3 and sub['x'].nunique() > 1:
+
+                    slope, intercept = np.polyfit(sub['x'], sub['y'], 1)
+
+                    xs = np.linspace(sub['x'].min(), sub['x'].max(), 10)
+
+                    ax.plot(xs, slope * xs + intercept, '--', color=colour, linewidth=1)
+
+            if len(x) >= 3 and x.nunique() > 1:
+
+                slope, intercept = np.polyfit(x, y, 1)
+
+                xs = np.linspace(x.min(), x.max(), 10)
+
+                ax.plot(xs, slope * xs + intercept, '-', color='k', linewidth=1.2, label='all')
+
+            parts = []
+
+            for m in methods:
+
+                key = (target, feature)
+
+                if key in idx.index and pd.notna(idx.at[key, 'r_%s' % m]):
+                    parts.append('%s %+.2f (q %.2g)' % (m.replace('spearman', 'sp').replace('pearson', 'pe'),
+                                                        idx.at[key, 'r_%s' % m], idx.at[key, 'q_%s' % m]))
+
+            ax.set_title('n %d\n%s' % (len(x), '\n'.join(textwrap.wrap('  '.join(parts), 48))), fontsize=8)
+
+            ax.set_xlabel(feature, fontsize=9)
+
+            ax.set_ylabel(target, fontsize=9)
+
+            ax.tick_params(labelsize=8)
+
+        for ax in list(axes.flat)[len(panels):]:
+            ax.set_visible(False)
+
+        from matplotlib.lines import Line2D
+
+        handles = [Line2D([], [], marker='o', linestyle='--', color=colour_D[site], markeredgecolor='k',
+                          markeredgewidth=0.4, label=site) for site in sites]
+
+        handles.append(Line2D([], [], linestyle='-', color='k', label='all (least squares)'))
+
+        fig.legend(handles=handles, loc='lower center', ncol=min(len(handles), 3), fontsize=8, frameon=False,
+                   bbox_to_anchor=(0.5, 0.0))
+
+        fig.tight_layout(rect=(0, 0.08, 1, 1))
+
+        self._Cf_finish(fig, show, save, out_dir, '%s_scatter' % output_name)
 
     def _Cf_plot_matrix(self, res, targets, features, label_D, methods, alpha, primary, ann, t_stem, f_stem,
                         show, save, out_dir, output_name):

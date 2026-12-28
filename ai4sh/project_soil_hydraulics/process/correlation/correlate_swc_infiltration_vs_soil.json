@@ -1,0 +1,52 @@
+{
+  "process": [
+    {
+      "process": "correlate_features",
+      "parameters": {
+        "target_root_fp": "./project_soil_hydraulics/data/observation/best-steady-xspatula/ai4sh",
+        "target_dataframe": "swc_best",
+        "target_array": [
+          "infiltration depth 100s",
+          "infiltration depth 1000s",
+          "final infiltration rate",
+          "sorptivity",
+          "saturated hydraulic conductivity"
+        ],
+        "spearman": true,
+        "pearson": true,
+        "test_size": 0,
+        "min_n": 10,
+        "alpha": 0.05,
+        "fdr": "bh",
+        "feature_root_fp": "./project_soil_hydraulics/data/indicator/ai4sh",
+        "feature_dataframe": "swc_soil_0-50",
+        "feature_array": [
+          "clay (<0.002 mm)",
+          "silt",
+          "sand",
+          "bulk density"
+        ],
+        "exclude_feature_array": "",
+        "match_level": "point",
+        "depth_array": [
+          "0-20",
+          "20-50"
+        ],
+        "group_by": "sampling_log",
+        "min_group_n": 6,
+        "derived_features": "sand = fine sand (0.06-0.2 mm) + coarse sand (0.2 - 2.0 mm); silt = fine silt (0.002-0.02 mm) + coarse silt (0.02-0.06 mm)",
+        "feature_prefix": "",
+        "report": "matrix",
+        "top_n": 0,
+        "output_root_fp": "./project_soil_hydraulics/data/correlation",
+        "show": true,
+        "save": true,
+        "plot_format": [
+          "png",
+          "pdf"
+        ],
+        "output_name": "swc_infiltration_vs_soil"
+      }
+    }
+  ]
+}

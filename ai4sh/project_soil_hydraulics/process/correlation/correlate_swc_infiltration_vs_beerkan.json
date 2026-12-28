@@ -1,0 +1,54 @@
+{
+  "process": [
+    {
+      "process": "correlate_features",
+      "parameters": {
+        "target_root_fp": "./project_soil_hydraulics/data/observation/best-steady-xspatula/ai4sh",
+        "target_dataframe": "swc_best",
+        "target_array": [
+          "infiltration depth 100s",
+          "infiltration depth 1000s",
+          "final infiltration rate",
+          "sorptivity",
+          "saturated hydraulic conductivity"
+        ],
+        "spearman": true,
+        "pearson": true,
+        "test_size": 0,
+        "min_n": 10,
+        "alpha": 0.05,
+        "fdr": "bh",
+        "feature_root_fp": "./project_soil_hydraulics/data/beerkan/ai4sh",
+        "feature_dataframe": "beerkan_tests",
+        "feature_array": [
+          "initial soil moisture",
+          "final soil moisture",
+          "soil moisture change",
+          "beerkan bulk density"
+        ],
+        "exclude_feature_array": "",
+        "match_level": "sample",
+        "group_by": "sampling_log",
+        "min_group_n": 6,
+        "derived_features": "",
+        "feature_prefix": "",
+        "report": "matrix",
+        "top_n": 0,
+        "output_root_fp": "./project_soil_hydraulics/data/correlation",
+        "show": true,
+        "save": true,
+        "plot_format": [
+          "png",
+          "pdf"
+        ],
+        "output_name": "swc_infiltration_vs_beerkan",
+        "scatter_array": [
+          "infiltration depth 100s vs initial soil moisture",
+          "infiltration depth 1000s vs initial soil moisture",
+          "final infiltration rate vs initial soil moisture",
+          "infiltration depth 100s vs soil moisture change"
+        ]
+      }
+    }
+  ]
+}

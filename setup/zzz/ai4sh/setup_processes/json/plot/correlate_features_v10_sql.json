@@ -203,6 +203,55 @@
               "required": false,
               "default_value": "png",
               "hint": "File format(s) of the saved plot: png, pdf, svg or several (e.g. png, pdf); pdf and svg are vector graphics"
+            },
+            {
+              "parameter": "match_level",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "sample",
+              "hint": "sample = pair targets and features of the same sample; point = of the same sampling point (sampling log + sample name before @), feature columns get the depth, e.g. clay@0-20 and clay@20-50 (needs sample_name, sampling_log_tag, profile_min/max; no holdout)"
+            },
+            {
+              "parameter": "group_by",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "none, or sampling_log = also the within-site correlation ({method}-within: site means removed, Spearman ranked within site, permutation p within site)"
+            },
+            {
+              "parameter": "min_group_n",
+              "parameter_type": "integer",
+              "required": false,
+              "default_value": 6,
+              "hint": "group_by: a site enters the within-site correlation of a pair only with at least this many pairs (all sites stay in the pooled correlation)"
+            },
+            {
+              "parameter": "derived_features",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Sums of feature columns, e.g. sand = fine sand + coarse sand; silt = fine silt + coarse silt (NaN if a part is missing); usable in feature_array"
+            },
+            {
+              "parameter": "feature_prefix",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "",
+              "hint": "Text put before every feature name, e.g. euptfv2 -> euptfv2 field capacity, so it stays apart from the target field capacity (BEST); a space is added unless the prefix ends in _ - @ : ."
+            },
+            {
+              "parameter": "depth_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "0-20, 20-50",
+              "hint": "match_level point: the feature depths to use (cm, as profile_min-profile_max), e.g. [0-20, 20-50] or one depth [20-50]; empty = every depth. Columns run from the topmost to the deepest depth"
+            },
+            {
+              "parameter": "scatter_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Pairs drawn as scatter plots, each 'target vs feature', e.g. [infiltration depth 100s vs sand@0-20]; coloured by site with group_by sampling_log, a line per site and over all; saved as {output_name}_scatter"
             }
           ]
         }
