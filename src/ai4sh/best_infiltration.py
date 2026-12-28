@@ -521,8 +521,15 @@ def Run_best(test_D, fractions_D, settings_D=None):
                           test_D['ring_diameter_cm'] * 10.0 / 2.0, run_set_D)
 
         else:
-            best_D = {'flags': ['too few pours for BEST (%s < %s; nRMSE %.3f on the last %s, short limit %s)' % (
-                len(t), set_D['min_pours'], nrmse, k_short, set_D['short_max_nrmse'])]}
+            if len(t) < max(set_D['short_min_pours'], 3):
+
+                reason = 'fewer than %s pours for the steady line' % max(set_D['short_min_pours'], 3)
+
+            else:
+
+                reason = 'nRMSE %.3f on the last %s, short limit %s' % (nrmse, k_short, set_D['short_max_nrmse'])
+
+            best_D = {'flags': ['too few pours for BEST (%s < %s; %s)' % (len(t), set_D['min_pours'], reason)]}
 
     else:
         best_D = Best(t, infiltration, test_D['theta_0'], theta_s, n, m, eta,

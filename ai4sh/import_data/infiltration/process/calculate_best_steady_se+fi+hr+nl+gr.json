@@ -35,7 +35,7 @@
         "sample_array": "",
         "texture_provision": "ai4sh-agrolab",
         "variant": "best-steady",
-        "theta_s": "final",
+        "theta_s": "porosity",
         "psd_classes": "all",
         "particle_density": 2.65,
         "steady_points": 4,

@@ -159,7 +159,8 @@ class Process_search(Summarise_indicators_mixin, Process_select):
 
         Give the lowest level wanted; the levels above it are looked up (as summarise_indicators). provision_array,
         indicator_array and sample_array are optional filters (empty = all). Prints per observation log a summary per
-        indicator (unit, n, mean, min, max, n with sd, n uncertain) and, for a calculated log, its provenance. Saved
+        indicator (unit, n, n with a missing-value code, mean, min, max without those codes, n with sd, n uncertain)
+        and, for a calculated log, its provenance. Rows with a missing-value code are kept, flagged in missing_code. Saved
         as {output_name}.json and/or .xlsx (sheets values and summary) under output_root_fp/observation/values/{top
         tag}/. For checking what an insert stored, e.g. the calculated soil water capacity results.
         '''
@@ -225,9 +226,17 @@ class Process_search(Summarise_indicators_mixin, Process_select):
         df['calculated'] = [('%s %s' % algorithms_D[i][:2]) if i in algorithms_D else ''
                             for i in df['observation_log_id']]
 
+        # Missing-value codes (-9999, -999, -888) stay in the rows, flagged, but not in the statistics
+        from src.ai4sh.select import MISSING_VALUE_CODES
+
+        df['missing_code'] = df['value'].isin(MISSING_VALUE_CODES)
+
+        df['valid_value'] = df['value'].where(~df['missing_code'])
+
         # ---- Summary per observation log and indicator ----
         summary = df.groupby(['observation_log', 'provision', 'indicator', 'unit'], dropna=False, sort=False).agg(
-            n=('value', 'size'), mean=('value', 'mean'), min=('value', 'min'), max=('value', 'max'),
+            n=('value', 'size'), n_missing_code=('missing_code', 'sum'), mean=('valid_value', 'mean'),
+            min=('valid_value', 'min'), max=('valid_value', 'max'),
             n_sd=('standard_deviation', 'count'), n_uncertain=('uncertain', lambda v: int(v.fillna(False).sum())),
             n_samples=('sample', 'nunique')).reset_index()
 
@@ -266,7 +275,7 @@ class Process_search(Summarise_indicators_mixin, Process_select):
 
             output_name = re.sub(r'[^a-z0-9._+-]+', '-', name)[:120].strip('-')
 
-        values = df.drop(columns=['observation_log_id'])
+        values = df.drop(columns=['observation_log_id', 'valid_value'])
 
         os.makedirs(out_dir, exist_ok=True)
 
