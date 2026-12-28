@@ -60,7 +60,7 @@
         "table": "observation_provision_serial_nr",
         "command": [
           "observation_id BIGINT REFERENCES observation.observation (id)",
-          "provision_serial_nr_id INTEGER",
+          "provision_serial_nr_id INTEGER REFERENCES observation_utility.provision_serial_nr (id)",
           "UNIQUE (observation_id,provision_serial_nr_id)",
           "PRIMARY KEY (observation_id,provision_serial_nr_id)"
         ]
