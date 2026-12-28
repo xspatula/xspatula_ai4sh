@@ -125,7 +125,7 @@
                     "yeojohnson": false,
                     "quantile": false
                   },
-                  "extractable pottassium": {
+                  "extractable potassium": {
                     "log": true,
                     "sqrt": false,
                     "reciprocal": false,
@@ -399,7 +399,7 @@
                   }
                 }
               },
-              "b7e642e137ee60940fd1873c4987e38df519bdd058b537a307d3d14bbfad5f83"
+              "578827c17a3bf06d5fbc4b9ba6dc795444172416dd7f19aa2b73e9af914ba6f0"
             ],
             [
               "standardisation",
@@ -431,7 +431,7 @@
                   "ec": false,
                   "electrical conductivity": false,
                   "k-ext": false,
-                  "extractable pottassium": false,
+                  "extractable potassium": false,
                   "n-tot": false,
                   "total nitrogen": false,
                   "c-org": false,
@@ -467,7 +467,7 @@
                   "biogeo16": false
                 }
               },
-              "106e888b37c463d555d32bdf6d8df5ce0427041b13f1df92529c79bab754c8ed"
+              "24e8cfe56177bc26b6f887e15d7bd45a5d262d994893eddec82117f26be349b3"
             ],
             [
               "filter",
