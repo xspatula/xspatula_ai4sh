@@ -42,6 +42,7 @@ report:
           (negative ones then only enter the top_n when there are fewer significant positive ones).
           positive_only never ranks or selects a negative correlation (it stays in the csv, significant but unranked)
 - auto    matrix up to MATRIX_MAX_FEATURES features, else top
+- none    no matrix or top plot (only the print, csv/json and scatter_array plots)
 
 The json also records the feature source (feature_root_fp, feature_dataframe, feature_role, method_pipeline for eDNA
 taxa; read by select_correlated) and the holdout test sample ids (holdout.test_sample_ids; reused by
@@ -1029,7 +1030,7 @@ class Correlate_features_mixin:
                 '%d significant %s' % (n_pos, 'positive' if n_pos == 1 else 'positives') if positive_only
                 else '%d significant [%s]' % (n_sig, Plural(n_pos, 'positive'))))
 
-            show_df = sub if report == 'matrix' else sub[sub['rank'].notna()]
+            show_df = sub if report in ('matrix', 'none') else sub[sub['rank'].notna()]
 
             for _, row in show_df.iterrows():
 
@@ -1039,7 +1040,11 @@ class Correlate_features_mixin:
                 print('        %s %-45s n %3d  %s' % ('*' if row['significant'] else ' ', str(row['label'])[:45],
                                                     row['n_%s' % primary], txt))
 
-        if report == 'matrix':
+        # report none: no matrix/top plot (e.g. a job that only draws scatter_array pairs); csv/json are still saved
+        if report == 'none':
+            pass
+
+        elif report == 'matrix':
             self._Cf_plot_matrix(res, targets, features, label_D, report_methods, alpha, primary, ann, t_stem,
                                  f_stem, show, save, out_dir, output_name)
         else:

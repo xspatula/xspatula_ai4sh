@@ -160,7 +160,7 @@
               "parameter_type": "text",
               "required": false,
               "default_value": "auto",
-              "hint": "matrix (heatmap targets x features), top (bars of the top_n per target) or auto (matrix up to 40 features)"
+              "hint": "matrix (heatmap targets x features), top (bars of the top_n per target) or auto (matrix up to 40 features); none = no matrix or top plot (only the print, csv/json and scatter plots)"
             },
             {
               "parameter": "colormap",

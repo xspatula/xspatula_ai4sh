@@ -63,7 +63,10 @@ SETTINGS_D = {'variant': 'best-steady',      # 'best-steady' | 'best-slope'
               'steady_r2': 0.98,            # ... with a linear fit r2 >= this, longest such tail wins
               'transient_min_points': 3,    # BEST-slope: fewest early points for the sorptivity fit
               'transient_tmax_check': True, # BEST-slope: keep only fits whose last point is <= t_max
-              'depth_times_s': (100, 1000)}
+              'depth_times_s': (100, 1000),
+              'depth_beyond_test': 'uncertain'}  # infiltration depth at a time after the end of the test (from
+                                            # the two-term fit): 'extrapolate' (as the partner results), 'uncertain'
+                                            # (the same value, stored ?value) or 'none' (left out)
 
 # Indicators that depend on the BEST fit: flagged uncertain for a short test
 UNCERTAIN_INDICATORS = ('final infiltration rate', 'sorptivity', 'saturated hydraulic conductivity',
@@ -413,6 +416,81 @@ def Theta(h, theta_s, hg, n, m):
     return theta_s * (1.0 + (h / hg) ** n) ** (-m)
 
 
+def Infiltration_depths(values_D, diag_D, a, b, test_seconds, set_D):
+    '''Cumulative infiltration depth (cm) at the depth_times_s from the two-term fit I = a sqrt(t) + b t.
+
+    A time after the end of the test is an extrapolation of the fit (hr-neretva 5-r: a 15 s test, depth at 1000 s
+    x67 in time). depth_beyond_test: extrapolate = the value as is (the partner results); uncertain = the value,
+    listed in diag_D['uncertain_values'] (exported as ?value); none = left out. Extrapolated times are listed in
+    diag_D['depth_extrapolated_s'].'''
+
+    mode = str(set_D.get('depth_beyond_test', 'uncertain')).lower()
+
+    if mode not in ('extrapolate', 'uncertain', 'none'):
+        raise ValueError('depth_beyond_test must be extrapolate, uncertain or none, got %s' % mode)
+
+    extrapolated = []
+
+    for t_query in set_D['depth_times_s']:
+
+        indicator = 'infiltration depth %ss' % t_query
+
+        if t_query > test_seconds:
+
+            extrapolated.append(t_query)
+
+            if mode == 'none':
+                continue
+
+            if mode == 'uncertain':
+                diag_D.setdefault('uncertain_values', []).append(indicator)
+
+        values_D[indicator] = (a * math.sqrt(t_query) + b * t_query) / 10.0   # mm -> cm
+
+    if extrapolated:
+
+        diag_D['depth_extrapolated_s'] = extrapolated
+
+        diag_D['flags'].append('infiltration depth at %s s beyond the end of the test (%.0f s): %s' % (
+            ', '.join(str(x) for x in extrapolated), test_seconds,
+            {'extrapolate': 'extrapolated', 'uncertain': 'extrapolated, uncertain', 'none': 'left out'}[mode]))
+
+
+def Run_no_texture(test_D, settings_D=None):
+    '''The texture-independent values of a test without a particle size distribution (no BEST fit): porosity,
+    saturated water content (final soil moisture, or porosity), infiltration suction and the infiltration depths
+    from the two-term fit. Returns (values_D, diagnostics_D) as Run_best; status partial.'''
+
+    set_D = dict(SETTINGS_D, **(settings_D or {}))
+
+    diag_D = {'flags': ['no texture: texture-independent values only (no BEST fit)'], 'uncertain': False}
+
+    t, infiltration, pour_mm = Cumulative_infiltration(test_D['pour_seconds'], test_D['water_volume_ml'],
+                                                       test_D['ring_diameter_cm'])
+
+    porosity = 1.0 - test_D['bulk_density'] / set_D['particle_density']
+
+    theta_s_source = test_D.get('theta_s_source') or set_D['theta_s_source']
+
+    theta_s = porosity if theta_s_source == 'porosity' else test_D['theta_final']
+
+    diag_D.update(n_pours=len(t), test_seconds=float(t[-1]), pour_depth_mm=pour_mm, porosity=porosity,
+                  theta_s=theta_s, theta_s_source=theta_s_source, theta_0=test_D['theta_0'],
+                  variant=set_D['variant'])
+
+    values_D = {'porosity': porosity, 'saturated water content': theta_s}
+
+    a, b = Two_term(t, infiltration)
+
+    diag_D.update(two_term_a_mm_s05=a, two_term_b_mm_s=b, gravity_rate_m_day=b * 86.4)
+
+    values_D['infiltration suction'] = a * 1e-3 * math.sqrt(86400.0)        # mm/s^0.5 -> m/day^0.5
+
+    Infiltration_depths(values_D, diag_D, a, b, float(t[-1]), set_D)
+
+    return values_D, diag_D
+
+
 def Two_term(t, infiltration):
     '''Philip two-term fit I = a*sqrt(t) + b*t through the origin, all points, a and b >= 0 (non-negative least
     squares). Returns (a mm/s^0.5, b mm/s).'''
@@ -559,10 +637,7 @@ def Run_best(test_D, fractions_D, settings_D=None):
 
     values_D['infiltration suction'] = a * 1e-3 * math.sqrt(86400.0)        # mm/s^0.5 -> m/day^0.5
 
-    for t_query in set_D['depth_times_s']:
-
-        # From the fit, also beyond the end of the test (diagnostics test_seconds), as in the partner results
-        values_D['infiltration depth %ss' % t_query] = (a * math.sqrt(t_query) + b * t_query) / 10.0   # mm -> cm
+    Infiltration_depths(values_D, diag_D, a, b, float(t[-1]), set_D)
 
     i_s = best_D.get('is_')
 

@@ -422,7 +422,11 @@ class Soil_water_capacity_mixin:
         if fractions_D:
             row_D.update(sh.Usda_texture(fractions_D) or {})
 
-        if test_D is None:
+        # No texture: no BEST curve or Monte Carlo here (the import file still gets the texture-independent values
+        # through _Best_one_test)
+        if test_D is None or fractions_D is None:
+
+            side_D['status'] = 'failed'
 
             row_D.update(status='failed', flags='; '.join(side_D['flags']))
 

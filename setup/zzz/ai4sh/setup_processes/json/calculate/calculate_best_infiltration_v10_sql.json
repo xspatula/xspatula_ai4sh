@@ -181,6 +181,18 @@
               }
             },
             {
+              "parameter": "depth_beyond_test",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "uncertain",
+              "hint": "Infiltration depth (depth_times_s) at a time after the end of the test, from the two-term fit: extrapolate (as the partner results), uncertain (the same value, stored ?value) or none (left out)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
               "parameter": "short_max_nrmse",
               "parameter_type": "float",
               "required": false,

@@ -33,7 +33,7 @@
         "min_group_n": 6,
         "derived_features": "",
         "feature_prefix": "euptfv2",
-        "report": "matrix",
+        "report": "none",
         "top_n": 0,
         "output_root_fp": "./project_soil_hydraulics/data/correlation",
         "show": true,

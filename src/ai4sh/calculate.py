@@ -225,6 +225,11 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
         settings_D['depth_times_s'] = list(settings_D['depth_times_s'])
 
+        value = str(self._Param('depth_beyond_test', settings_D['depth_beyond_test']) or '').strip().lower()
+
+        if value:
+            settings_D['depth_beyond_test'] = value
+
         return settings_D
 
     def _Texture_by_sample(self, sample_ids, provision_id):
@@ -289,12 +294,16 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
         fractions_D = texture_D.get(sample_id)
 
+        # Without texture there is no BEST fit, but the texture-independent values (porosity, theta_s, infiltration
+        # suction and depths) are still computed (best.Run_no_texture; fractions_D None, status partial)
         if not fractions_D:
-            return _Fail('no texture from the texture provision')
+            side_D['flags'].append('no texture from the texture provision')
+
+            fractions_D = None
 
         settings_run_D = dict(settings_D)
 
-        if settings_D['psd_classes'] == 'all' and not all(c in fractions_D for c, _ in best.PSD_CLASS_LIMITS):
+        if fractions_D and settings_D['psd_classes'] == 'all' and not all(c in fractions_D for c, _ in best.PSD_CLASS_LIMITS):
 
             settings_run_D['psd_classes'] = 'three'
 
@@ -305,7 +314,7 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
                   'theta_final': float(theta_final), 'bulk_density': float(bd_0),
                   'theta_s_source': settings_D['theta_s_source']}
 
-        side_D['input'] = dict(test_D, texture=fractions_D)
+        side_D['input'] = dict(test_D, texture=fractions_D or {})
 
         return test_D, fractions_D, settings_run_D, side_D
 
@@ -333,7 +342,11 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
             return None, side_D, None
 
         try:
-            values_D, diag_D = best.Run_best(test_D, fractions_D, settings_run_D)
+            if fractions_D is None:
+                values_D, diag_D = best.Run_no_texture(test_D, settings_run_D)
+
+            else:
+                values_D, diag_D = best.Run_best(test_D, fractions_D, settings_run_D)
 
         except (ValueError, RuntimeError, ZeroDivisionError) as e:
             return _Fail('BEST failed: %s' % e)
@@ -365,7 +378,9 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
                 row_D['@%s' % indicator] = round(float(value), 6)
 
                 # '?value' is stored with observation_measurement.uncertain = True (see pg_ai4sh import)
-                if diag_D.get('uncertain') and indicator in best.UNCERTAIN_INDICATORS:
+                # also a single value flagged by BEST, e.g. an infiltration depth beyond the end of the test
+                if (diag_D.get('uncertain') and indicator in best.UNCERTAIN_INDICATORS) or \
+                        indicator in diag_D.get('uncertain_values', ()):
                     row_D['@%s' % indicator] = '?%s' % row_D['@%s' % indicator]
 
         t, infiltration, _ = best.Cumulative_infiltration(test_D['pour_seconds'], test_D['water_volume_ml'],
