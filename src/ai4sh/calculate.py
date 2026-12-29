@@ -205,7 +205,7 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
         settings_D.update(variant=variant, theta_s_source=theta_s, psd_classes=psd_classes)
 
-        for key in ('particle_density', 'beta', 'gamma', 'steady_r2', 'short_max_nrmse'):
+        for key in ('particle_density', 'beta', 'gamma', 'steady_r2', 'short_max_nrmse', 'min_pour_seconds'):
 
             value = self._Param(key, settings_D[key])
 

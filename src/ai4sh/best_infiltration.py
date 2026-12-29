@@ -64,9 +64,11 @@ SETTINGS_D = {'variant': 'best-steady',      # 'best-steady' | 'best-slope'
               'transient_min_points': 3,    # BEST-slope: fewest early points for the sorptivity fit
               'transient_tmax_check': True, # BEST-slope: keep only fits whose last point is <= t_max
               'depth_times_s': (100, 1000),
-              'depth_beyond_test': 'uncertain'}  # infiltration depth at a time after the end of the test (from
+              'depth_beyond_test': 'uncertain',   # infiltration depth at a time after the end of the test (from
                                             # the two-term fit): 'extrapolate' (as the partner results), 'uncertain'
                                             # (the same value, stored ?value) or 'none' (left out)
+              'min_pour_seconds': 5}        # pours of the steady line faster than this on average: rate-based
+                                            # values uncertain (hand-timing error), 0 = off
 
 # Indicators that depend on the BEST fit: flagged uncertain for a short test
 UNCERTAIN_INDICATORS = ('final infiltration rate', 'sorptivity', 'saturated hydraulic conductivity',
@@ -663,5 +665,26 @@ def Run_best(test_D, fractions_D, settings_D=None):
         values_D['wilting point'] = wp
 
         values_D['plant available water'] = fc - wp
+
+    # Very fast pours: a hand-timed pour of a few seconds has a large relative timing error (+-0.5-1 s on 3 s is
+    # 15-30 % of the rate), so the rate-based values (UNCERTAIN_INDICATORS) are flagged uncertain when the pours of
+    # the steady line take on average less than min_pour_seconds (0 = off). hr-neretva 5-r: pours of 2-4 s, final
+    # infiltration rate 220 m/day
+    min_pour_s = float(set_D.get('min_pour_seconds') or 0)
+
+    k_used = int(best_D.get('k') or k_steady or len(t))
+
+    pours = [float(x) for x in test_D['pour_seconds']][-max(1, min(k_used, len(test_D['pour_seconds']))):]
+
+    mean_pour_s = float(np.mean(pours)) if pours else float('nan')
+
+    diag_D['steady_mean_pour_seconds'] = mean_pour_s
+
+    if min_pour_s > 0 and mean_pour_s < min_pour_s and any(k in values_D for k in UNCERTAIN_INDICATORS):
+
+        diag_D['uncertain'] = True
+
+        diag_D['flags'].append('fast pours: the last %d pours take %.1f s on average (< %g s), timing error large: '
+                               'uncertain' % (len(pours), mean_pour_s, min_pour_s))
 
     return values_D, diag_D

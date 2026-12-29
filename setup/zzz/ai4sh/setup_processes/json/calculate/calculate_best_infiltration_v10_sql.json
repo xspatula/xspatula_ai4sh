@@ -193,6 +193,18 @@
               }
             },
             {
+              "parameter": "min_pour_seconds",
+              "parameter_type": "float",
+              "required": false,
+              "default_value": 5,
+              "hint": "Pours of the steady line faster than this on average (s): the rate-based values (final infiltration rate, sorptivity, Ks, hg, FC, WP, PAW) are stored uncertain, because of the hand-timing error; 0 = off",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
               "parameter": "short_max_nrmse",
               "parameter_type": "float",
               "required": false,
