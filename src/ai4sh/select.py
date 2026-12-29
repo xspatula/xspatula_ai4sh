@@ -79,7 +79,7 @@ from src.utils.json_read_write import Dump_json
 
 from src.ai4sh.feature_symbols import Load_target_units
 
-from src.ai4sh.harmonise import Harmoniser, MissingTranslation
+from src.ai4sh.harmonise import Harmoniser, MissingTranslation, Texture_complete, TEXTURE_KEYS
 
 from src.ai4sh.parquet_units import Save_parquet_with_units, Read_parquet_with_units, INDICATOR_STEPS
 
@@ -1196,6 +1196,16 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
 
         return lab_df.drop(columns=['unit_name', 'method_name', 'provision_name']), units_D, skip_labels
 
+    def _Indicator_record(self, label):
+        '''(id, name, alias, quantity) of the indicator with name or alias label (cached), or None.'''
+
+        cache_D = self.__dict__.setdefault('_indicator_record_D', {})
+
+        if label not in cache_D:
+            cache_D[label] = self.pg_ai4sh_C._Retrieve_indicator_for_select(label, self.pg_session_C)
+
+        return cache_D[label]
+
     def _Provision_priority(self, recs, label_D):
         '''provision_array (priority list, highest first; name, alias or tag): measurements of unlisted provisions are
         dropped; empty = all records. A provision that is not found is reported by _Find_one and left out.
@@ -1207,7 +1217,11 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
             sample               per sample one provision of a competing set: provisions that report a common indicator
                                  of that sample compete, and the highest-priority one is kept for all its indicators.
                                  A provision that shares no indicator with a kept one (e.g. the soil cylinder for bulk
-                                 density) is kept too.
+                                 density) is kept too. A higher-priority provision is passed over when a competitor is
+                                 more complete: its indicators are a strict subset of the competitor's, or the
+                                 competitor has a complete texture and it has not (harmonise.Texture_complete).
+        Counts (params JSON): provision_competing_samples (both scopes), provision_mixed_samples (indicator),
+        provision_incomplete_passed_over (sample).
 
         recs: _Retrieve_measurements_for_scope rows (provision name last). Returns (recs, {label: {provision: n}}).
         '''
@@ -1243,31 +1257,59 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         for r in listed:
             sample_D.setdefault(r[0], {}).setdefault(Prov(r), set()).add(r[1])
 
-        # Per sample the provisions kept by the sample rule (greedy in priority order: keep a provision unless it shares
-        # an indicator with one already kept), and the samples where the indicator rule mixes competing provisions
-        keep_D, mixed = {}, []
+        # Texture keys of the indicators (alias if a texture class), for the completeness check of the sample rule
+        def Texture_keys(ind_ids):
+
+            keys = set()
+
+            for ind_id in ind_ids:
+
+                rec = self._Indicator_record(label_D[ind_id])
+
+                for name in (rec[2], rec[1]) if rec else (label_D[ind_id],):
+                    if name in TEXTURE_KEYS:
+                        keys.add(name)
+                        break
+
+            return keys
+
+        def More_complete(a, b):
+            # b is more complete than a: a strict subset of b, or b has a complete texture and a has not
+            return a < b or (Texture_complete(Texture_keys(b)) and not Texture_complete(Texture_keys(a)))
+
+        # Per sample the provisions kept by the sample rule (in priority order: keep a provision unless it shares an
+        # indicator with one already kept, or a lower-priority competitor is more complete), the samples with competing
+        # provisions, the samples where a higher-priority provision was passed over as less complete, and the samples
+        # where the indicator rule mixes competing provisions
+        keep_D, mixed, competing, incomplete = {}, [], [], []
 
         for sample_id, prov_D in sample_D.items():
 
+            ordered = sorted(prov_D, key=priority_L.index)
+
             kept_provs, kept_inds = [], set()
 
-            for prov in sorted(prov_D, key=priority_L.index):
+            for i, prov in enumerate(ordered):
 
-                if not (prov_D[prov] & kept_inds):
+                if prov_D[prov] & kept_inds:
+                    continue
 
-                    kept_provs.append(prov)
+                rivals = [c for c in ordered[i + 1:] if prov_D[c] & prov_D[prov] and not (prov_D[c] & kept_inds)]
 
-                    kept_inds |= prov_D[prov]
+                if any(More_complete(prov_D[prov], prov_D[c]) for c in rivals):
+
+                    incomplete.append(sample_id)
+
+                    continue
+
+                kept_provs.append(prov)
+
+                kept_inds |= prov_D[prov]
 
             keep_D[sample_id] = set(kept_provs)
 
-            if scope == 'indicator':
-
-                # The indicator rule also uses a competing provision for the indicators the kept one lacks
-                dropped = set(prov_D) - set(kept_provs)
-
-                if any(prov_D[p] - kept_inds for p in dropped):
-                    mixed.append(sample_id)
+            if any(prov_D[a] & prov_D[b] for i, a in enumerate(ordered) for b in ordered[i + 1:]):
+                competing.append(sample_id)
 
         if scope == 'sample':
 
@@ -1285,6 +1327,19 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
 
             kept = [r for r in listed if priority_L.index(Prov(r)) == rank_D[(r[0], r[1])]]
 
+            # Mixed: a sample whose kept values come from two provisions that compete (report a common indicator)
+            used_provs_D = {}
+
+            for r in kept:
+                used_provs_D.setdefault(r[0], set()).add(Prov(r))
+
+            for sample_id, provs in used_provs_D.items():
+
+                provs, prov_D = sorted(provs), sample_D[sample_id]
+
+                if any(prov_D[a] & prov_D[b] for i, a in enumerate(provs) for b in provs[i + 1:]):
+                    mixed.append(sample_id)
+
             if mixed:
 
                 print('    ⚠️  provision_scope indicator: %d samples combine indicators of competing provisions (e.g. '
@@ -1292,6 +1347,16 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
                       % len(mixed))
 
         self.provision_mixed_n = len(mixed)
+
+        self.provision_competing_n = len(competing)
+
+        self.provision_incomplete_n = len(set(incomplete)) if scope == 'sample' else 0
+
+        if self.verbose:
+
+            print('    provision_scope %s: %d samples with competing provisions%s' % (
+                scope, len(competing), ', %d with a less complete higher-priority provision passed over'
+                % self.provision_incomplete_n if scope == 'sample' else ''))
 
         used_D = {}
 
@@ -1820,7 +1885,9 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
             'provision_array': self._Parse_array('provision_array'),
             'provision_scope': (self._Param('provision_scope', 'indicator') or 'indicator').lower(),
             'provision_used': self.provision_used_D,
+            'provision_competing_samples': getattr(self, 'provision_competing_n', 0),
             'provision_mixed_samples': getattr(self, 'provision_mixed_n', 0),
+            'provision_incomplete_passed_over': getattr(self, 'provision_incomplete_n', 0),
             'data_range': data_range,
             'sample_filter': scope_D['sample_filter'],
             'sample_source': scope_D['source']['file'] if scope_D['source'] else '',

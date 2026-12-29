@@ -278,3 +278,20 @@ def Values_by_priority(recs_L, priority_L, complete=None):
                 break
 
     return values_D, source_D
+
+
+# Texture classes and the complete-texture rule, shared by soil_water_capacity / calculate_best_infiltration
+# (_Texture_by_priority) and select (provision_scope sample)
+TEXTURE_KEYS = ('clay', 'fine silt', 'coarse silt', 'fine sand', 'coarse sand', 'silt', 'sand')
+
+
+def Texture_complete(keys):
+    '''True if the texture keys (indicator aliases: clay, silt, sand, fine/coarse silt/sand) give a complete
+    texture: clay, silt and sand, each directly or as fine + coarse.'''
+
+    keys = set(keys)
+
+    def Has(direct, fine, coarse):
+        return direct in keys or (fine in keys and coarse in keys)
+
+    return 'clay' in keys and Has('silt', 'fine silt', 'coarse silt') and Has('sand', 'fine sand', 'coarse sand')

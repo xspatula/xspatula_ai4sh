@@ -37,7 +37,7 @@ from src.ai4sh import soil_hydraulics as sh
 
 from src.ai4sh import euptf
 
-from src.ai4sh.harmonise import Harmoniser, MissingTranslation, Values_by_priority
+from src.ai4sh.harmonise import Harmoniser, MissingTranslation, Values_by_priority, Texture_complete
 
 # Short column names of the BEST results
 BEST_SHORT_D = {'saturated water content': 'theta_s', 'saturated hydraulic conductivity': 'ks',
@@ -647,11 +647,7 @@ class Soil_water_capacity_mixin:
             return None, None
 
         def Complete(v_D):
-
-            def Has(direct, fine, coarse):
-                return direct in v_D or (fine in v_D and coarse in v_D)
-
-            return 'clay' in v_D and Has('silt', 'fine silt', 'coarse silt') and Has('sand', 'fine sand', 'coarse sand')
+            return Texture_complete(v_D)
 
         names = [p[1] for p in provision_L]
 
