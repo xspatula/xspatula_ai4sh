@@ -1930,7 +1930,7 @@ class PG_manage_AI4SH:
     def _Retrieve_observations_for_scope(self, scope_D, indicator_ids, pg_session_C, observation_logs=None, provision_id=None):
         '''Return one row per measurement, unaggregated, for numeric indicators of samples in scope:
         (observation_id, sample_id, observation_log_name, observation_log_tag, serial_nr, subsample, replicate,
-        observed_at, indicator_id, value, below_dl, uncertain, unit_name, analysis_method_name).
+        observed_at, indicator_id, value, below_dl, uncertain, unit_name, analysis_method_name, provision_name).
 
         Optionally restricted to observation logs (names or tags) and to one provision (instrument/service).
         serial_nr is the provision serial nr of the observation (observation_provision_serial_nr), None if not
@@ -1949,7 +1949,7 @@ class PG_manage_AI4SH:
         sql = 'SELECT OO.id, OO.sample_id, OOL.name, OOL.tag, \
                 CASE WHEN COALESCE(OOPS.provision_serial_nr_id, 0) = 0 THEN NULL ELSE OUPS.serial_nr END, \
                 OO.subsample, OO.replicate, OO.observed_at, OOM.indicator_id, OOM.value, OOM.below_dl, OOM.uncertain, OUU.name, \
-                OUAM.name \
+                OUAM.name, OUP.name \
             FROM observation.observation_measurement AS OOM \
             INNER JOIN observation.observation AS OO ON OOM.observation_id = OO.id \
             INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
@@ -1959,6 +1959,7 @@ class PG_manage_AI4SH:
                 ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
             LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
             LEFT JOIN observation_utility.analysis_method AS OUAM ON OUAM.id = OUPI.analysis_method_id \
+            LEFT JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
             WHERE OOM.indicator_id = ANY(%%s) AND OO.sample_id IN (%s)%s%s \
             ORDER BY OO.id;' % (scope_sql, log_sql, provision_sql)
 

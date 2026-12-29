@@ -1875,8 +1875,9 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         obs_cols = ['observation_id', 'sample_id', 'observation_log_name', 'observation_log_tag', 'provision_serial_nr',
                     'subsample', 'replicate', 'observed_at']
 
-        lab_df = pd.DataFrame([r[:8] + (label_D[r[8]], r[9], bool(r[10]), bool(r[11]), r[12], r[13]) for r in recs],
-                              columns=obs_cols + ['label', 'value', 'below_dl', 'uncertain', 'unit_name', 'method_name'])
+        lab_df = pd.DataFrame([r[:8] + (label_D[r[8]], r[9], bool(r[10]), bool(r[11]), r[12], r[13], r[14]) for r in recs],
+                              columns=obs_cols + ['label', 'value', 'below_dl', 'uncertain', 'unit_name', 'method_name',
+                                                  'provision_name'])
 
         translated = self._Translate_units(lab_df)
 

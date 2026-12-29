@@ -102,12 +102,13 @@ class Harmoniser:
     def Target(self, label, aliases=(), fallback_unit=None):
         '''(target analysis method or None = native, target unit or None = native) of an indicator.
 
-        label and aliases: the names the indicator may be listed under in the targets. fallback_unit: the unit to use
-        when the target has none (or native), e.g. from targetfeaturesymbols.
+        label and aliases: the names the indicator may be listed under in the targets; the indicator's name and alias
+        from the DB are tried as well (a job may select by either). fallback_unit: the unit to use when the target has
+        none (or native), e.g. from targetfeaturesymbols.
         '''
         target_D = {}
 
-        for key in (label,) + tuple(a for a in aliases if a):
+        for key in (label,) + tuple(a for a in aliases if a) + self._Indicator_names(label):
 
             if key in (self.targets_D or {}):
 
@@ -126,6 +127,29 @@ class Harmoniser:
             dst_unit = None
 
         return dst_method, dst_unit
+
+    def _Indicator_names(self, label):
+        '''(name, alias) of the indicator with name or alias label, from the DB (cached), so a target listed under the
+        alias is found for an indicator selected by its full name and vice versa; () if not found or not harmonising.'''
+
+        if not self.targets_D or label in self.targets_D:
+            return ()
+
+        cache_D = self.__dict__.setdefault('_names_D', {})
+
+        if label not in cache_D:
+
+            rec = None
+
+            try:
+                rec = self.pg_ai4sh_C._Retrieve_indicator_for_select(label, self.pg_session_C)
+
+            except Exception:
+                pass
+
+            cache_D[label] = tuple(x for x in (rec[1], rec[2]) if x) if rec else ()
+
+        return cache_D[label]
 
     def Translate(self, values, label, src_unit, src_method, dst_unit, dst_method, provision=None, report=True):
         '''Translate values (scalar or pandas Series) of one source (unit, method) group to the target.

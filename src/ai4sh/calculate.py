@@ -35,6 +35,8 @@ from src.ai4sh import best_infiltration as best
 
 from src.ai4sh.calculate_soil_hydraulics import Soil_water_capacity_mixin
 
+from src.ai4sh.harmonise import Harmoniser
+
 # Unit factors to the units best_infiltration expects (cm, ml, g*cm^-3)
 RING_TO_CM_D = {'cm': 1.0, 'mm': 0.1, 'm': 100.0}
 
@@ -102,11 +104,27 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
             raw_log_id = raw_log[0]
 
-        texture_provision = self._Find_one('observation_utility', 'provision', self._Param('texture_provision',
-                                                                                             'ai4sh-agrolab'))
+        # Texture provisions in priority order + harmonisation, as soil_water_capacity (Soil_water_capacity_mixin)
+        texture_provision_L = self._Swc_provisions('texture_provision_array', 'texture_provision', 'ai4sh-agrolab')
 
-        if not texture_provision:
+        if not texture_provision_L:
             return
+
+        harmoniser = Harmoniser(self._Param('harmonise', 'none'), self._Param('harmonise_species', 'soil'),
+                                self.pg_ai4sh_C, self.pg_session_C, self.verbose)
+
+        if not harmoniser.ok:
+            return
+
+        combine = (self._Param('texture_combine', 'first') or 'first').lower()
+
+        if combine not in ('first', 'mean'):
+
+            print('    ❌ ERROR: texture_combine must be first or mean, not %s' % combine)
+
+            return
+
+        texture_provision = (None, '+'.join(p[1] for p in texture_provision_L), None)
 
         settings_D = self._Best_settings()
 
@@ -131,7 +149,16 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
             if missing:
                 print('    ⚠️  No Beerkan test for: %s' % missing)
 
-        texture_D = self._Texture_by_sample({t[1] for t in tests}, texture_provision[0])
+        texture_D, texture_source_D = self._Texture_by_priority({t[1] for t in tests}, texture_provision_L, combine,
+                                                                harmoniser)
+
+        if texture_D is None:
+            return
+
+        self.best_sources_D = {
+            'texture_provision_array': [p[1] for p in texture_provision_L], 'texture_combine': combine,
+            'texture_provision_per_sample': {str(k): v for k, v in sorted(texture_source_D.items())},
+            'harmonise': harmoniser.raw, 'harmonise_species': harmoniser.species, 'harmonisation': harmoniser.report_D}
 
         dst_log = self._Param('dst_observation_log', 'default')
 
@@ -456,7 +483,7 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
                 settings_D['variant'], output_name),
             {'process': 'calculate_best_infiltration', 'sampling_log': sampling_log[1],
              'beerkan_observation_log': self._Param('beerkan_observation_log'),
-             'texture_provision': texture_provision[1], 'settings': settings_D})
+             'texture_provision': texture_provision[1], **self.best_sources_D, 'settings': settings_D})
 
         log_fpn = os.path.join(output_root_fp, '%s_observation_log.xlsx' % output_name)
 
@@ -465,7 +492,7 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
         print('    Saved: %s' % log_fpn)
 
         sidecar_D = {'process': 'calculate_best_infiltration', 'sampling_log': sampling_log[1],
-                     'dst_observation_log': dst_log, 'texture_provision': texture_provision[1],
+                     'dst_observation_log': dst_log, 'texture_provision': texture_provision[1], **self.best_sources_D,
                      'settings': settings_D, 'tests': sidecar_L}
 
         json_fpn = os.path.join(output_root_fp, '%s.json' % output_name)
