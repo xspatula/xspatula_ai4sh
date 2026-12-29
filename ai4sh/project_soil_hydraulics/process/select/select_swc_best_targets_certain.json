@@ -1,0 +1,32 @@
+{
+  "process": [
+    {
+      "process": "select_observations",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "",
+        "min_profile": 0,
+        "max_profile": 20,
+        "provision": "best-steady xspatula",
+        "indicator_array": [
+          "infiltration depth 100s",
+          "infiltration depth 1000s",
+          "final infiltration rate",
+          "sorptivity",
+          "saturated hydraulic conductivity",
+          "saturated water content",
+          "field capacity",
+          "wilting point",
+          "plant available water"
+        ],
+        "observation_log_array": "",
+        "output_root_fp": "./project_soil_hydraulics/data",
+        "output_name": "swc_best_certain",
+        "exclude_below_dl": false,
+        "exclude_uncertain": true
+      }
+    }
+  ]
+}

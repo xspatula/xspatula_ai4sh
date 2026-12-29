@@ -44,7 +44,10 @@
           "png",
           "pdf"
         ],
-        "output_name": "swc_retention_vs_soil"
+        "output_name": "swc_retention_vs_soil",
+        "scatter_array": [
+          "field capacity vs clay (<0.002 mm)@0-20"
+        ]
       }
     }
   ]
