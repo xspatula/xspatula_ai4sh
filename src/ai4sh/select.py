@@ -1197,9 +1197,18 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         return lab_df.drop(columns=['unit_name', 'method_name', 'provision_name']), units_D, skip_labels
 
     def _Provision_priority(self, recs, label_D):
-        '''provision_array (priority list, highest first; name, alias or tag): keep per sample and indicator only the
-        measurements of the first listed provision that has it; measurements of unlisted provisions are dropped.
-        Empty = all records. A provision that is not found is reported by _Find_one and left out.
+        '''provision_array (priority list, highest first; name, alias or tag): measurements of unlisted provisions are
+        dropped; empty = all records. A provision that is not found is reported by _Find_one and left out.
+
+        provision_scope:
+            indicator (default)  per sample and indicator the first listed provision that has it. A sample can then
+                                 combine indicators of competing provisions (e.g. clay from one lab, sand from another):
+                                 such samples are counted and a warning is printed.
+            sample               per sample one provision of a competing set: provisions that report a common indicator
+                                 of that sample compete, and the highest-priority one is kept for all its indicators.
+                                 A provision that shares no indicator with a kept one (e.g. the soil cylinder for bulk
+                                 density) is kept too.
+
         recs: _Retrieve_measurements_for_scope rows (provision name last). Returns (recs, {label: {provision: n}}).
         '''
         priority_L = []
@@ -1215,20 +1224,74 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         if not priority_L:
             return recs, {}
 
-        rank_D = {}
+        scope = (self._Param('provision_scope', 'indicator') or 'indicator').lower()
 
-        for r in recs:
+        if scope not in ('indicator', 'sample'):
 
-            prov = (r[10] or '').lower()
+            print('    ⚠️  provision_scope must be indicator or sample, not %s - indicator used' % scope)
 
-            if prov in priority_L:
+            scope = 'indicator'
+
+        def Prov(r):
+            return (r[10] or '').lower()
+
+        listed = [r for r in recs if Prov(r) in priority_L]
+
+        # Per sample: the indicators of each listed provision
+        sample_D = {}
+
+        for r in listed:
+            sample_D.setdefault(r[0], {}).setdefault(Prov(r), set()).add(r[1])
+
+        # Per sample the provisions kept by the sample rule (greedy in priority order: keep a provision unless it shares
+        # an indicator with one already kept), and the samples where the indicator rule mixes competing provisions
+        keep_D, mixed = {}, []
+
+        for sample_id, prov_D in sample_D.items():
+
+            kept_provs, kept_inds = [], set()
+
+            for prov in sorted(prov_D, key=priority_L.index):
+
+                if not (prov_D[prov] & kept_inds):
+
+                    kept_provs.append(prov)
+
+                    kept_inds |= prov_D[prov]
+
+            keep_D[sample_id] = set(kept_provs)
+
+            if scope == 'indicator':
+
+                # The indicator rule also uses a competing provision for the indicators the kept one lacks
+                dropped = set(prov_D) - set(kept_provs)
+
+                if any(prov_D[p] - kept_inds for p in dropped):
+                    mixed.append(sample_id)
+
+        if scope == 'sample':
+
+            kept = [r for r in listed if Prov(r) in keep_D[r[0]]]
+
+        else:
+
+            rank_D = {}
+
+            for r in listed:
 
                 key = (r[0], r[1])
 
-                rank_D[key] = min(rank_D.get(key, len(priority_L)), priority_L.index(prov))
+                rank_D[key] = min(rank_D.get(key, len(priority_L)), priority_L.index(Prov(r)))
 
-        kept = [r for r in recs if (r[10] or '').lower() in priority_L
-                and priority_L.index((r[10] or '').lower()) == rank_D[(r[0], r[1])]]
+            kept = [r for r in listed if priority_L.index(Prov(r)) == rank_D[(r[0], r[1])]]
+
+            if mixed:
+
+                print('    ⚠️  provision_scope indicator: %d samples combine indicators of competing provisions (e.g. '
+                      'clay from one lab, sand from another); set provision_scope: sample to keep one per sample'
+                      % len(mixed))
+
+        self.provision_mixed_n = len(mixed)
 
         used_D = {}
 
@@ -1755,7 +1818,9 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
             'harmonise': self.harmonise_param,
             'harmonisation': self.harmonisation_D,
             'provision_array': self._Parse_array('provision_array'),
+            'provision_scope': (self._Param('provision_scope', 'indicator') or 'indicator').lower(),
             'provision_used': self.provision_used_D,
+            'provision_mixed_samples': getattr(self, 'provision_mixed_n', 0),
             'data_range': data_range,
             'sample_filter': scope_D['sample_filter'],
             'sample_source': scope_D['source']['file'] if scope_D['source'] else '',

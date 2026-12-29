@@ -267,6 +267,18 @@
               }
             },
             {
+              "parameter": "provision_scope",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "indicator",
+              "hint": "indicator: per sample and indicator the first provision of provision_array (a sample may combine competing labs, warned); sample: per sample one provision of those that report a common indicator",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
               "parameter": "harmonise",
               "parameter_type": "text",
               "required": false,

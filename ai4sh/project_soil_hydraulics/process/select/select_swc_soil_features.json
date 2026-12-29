@@ -25,6 +25,7 @@
           "ai4sh-ibec",
           "soil cylinder"
         ],
+        "provision_scope": "sample",
         "harmonise": "default",
         "harmonise_species": "soil",
         "output_root_fp": "./project_soil_hydraulics/data",
