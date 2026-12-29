@@ -2,7 +2,7 @@
   "process": [
     {
       "process": "add_process",
-      "overwrite": false,
+      "overwrite": true,
       "parameters": {
         "root_process": "manage_table_data",
         "process": "manage_unit_translate",
@@ -67,7 +67,7 @@
               "parameter": "addon",
               "parameter_type": "float",
               "required": true,
-              "default_value": 1,
+              "default_value": 0,
               "hint": "The translation addon (after applying the factor)",
               "schema_table": {
                 "schema": "observation_utility",

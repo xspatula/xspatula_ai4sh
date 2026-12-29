@@ -7,7 +7,12 @@
         "sampling_log": "ai4sh-se-loennstorp 2024",
         "beerkan_observation_log": "",
         "sample_array": "",
-        "texture_provision": "ai4sh-agrolab",
+        "texture_provision_array": [
+          "ai4sh-agrolab"
+        ],
+        "texture_combine": "first",
+        "harmonise": "default",
+        "harmonise_species": "soil",
         "variant": "best-steady",
         "theta_s": "final",
         "psd_classes": "all",
@@ -35,7 +40,7 @@
           "CEC",
           "CACO3"
         ],
-        "ptf_support_provision": "",
+        "ptf_support_provision_array": [],
         "ptf_depth_cm": 0,
         "r_library": "",
         "best_json": true,
@@ -53,7 +58,12 @@
         "sampling_log": "ai4sh-fi-jokioinen 2024",
         "beerkan_observation_log": "",
         "sample_array": "",
-        "texture_provision": "ai4sh-agrolab",
+        "texture_provision_array": [
+          "ai4sh-agrolab"
+        ],
+        "texture_combine": "first",
+        "harmonise": "default",
+        "harmonise_species": "soil",
         "variant": "best-steady",
         "theta_s": "porosity",
         "psd_classes": "all",
@@ -81,7 +91,7 @@
           "CEC",
           "CACO3"
         ],
-        "ptf_support_provision": "",
+        "ptf_support_provision_array": [],
         "ptf_depth_cm": 0,
         "r_library": "",
         "best_json": true,
@@ -99,7 +109,12 @@
         "sampling_log": "ai4sh-hr-neretva 2024",
         "beerkan_observation_log": "",
         "sample_array": "",
-        "texture_provision": "ai4sh-agrolab",
+        "texture_provision_array": [
+          "ai4sh-agrolab"
+        ],
+        "texture_combine": "first",
+        "harmonise": "default",
+        "harmonise_species": "soil",
         "variant": "best-steady",
         "theta_s": "final",
         "psd_classes": "all",
@@ -127,7 +142,7 @@
           "CEC",
           "CACO3"
         ],
-        "ptf_support_provision": "",
+        "ptf_support_provision_array": [],
         "ptf_depth_cm": 0,
         "r_library": "",
         "best_json": true,
@@ -145,7 +160,12 @@
         "sampling_log": "ai4sh-nl-boermarke-zeijen 2025",
         "beerkan_observation_log": "",
         "sample_array": "",
-        "texture_provision": "ai4sh-agrolab",
+        "texture_provision_array": [
+          "ai4sh-agrolab"
+        ],
+        "texture_combine": "first",
+        "harmonise": "default",
+        "harmonise_species": "soil",
         "variant": "best-steady",
         "theta_s": "final",
         "psd_classes": "all",
@@ -173,7 +193,7 @@
           "CEC",
           "CACO3"
         ],
-        "ptf_support_provision": "",
+        "ptf_support_provision_array": [],
         "ptf_depth_cm": 0,
         "r_library": "",
         "best_json": true,
@@ -191,7 +211,13 @@
         "sampling_log": "ai4sh-gr-zazari 2025",
         "beerkan_observation_log": "",
         "sample_array": "",
-        "texture_provision": "ai4sh-agrolab",
+        "texture_provision_array": [
+          "ai4sh-agrolab",
+          "ai4sh-ibec"
+        ],
+        "texture_combine": "first",
+        "harmonise": "default",
+        "harmonise_species": "soil",
         "variant": "best-steady",
         "theta_s": "final",
         "psd_classes": "all",
@@ -219,7 +245,7 @@
           "CEC",
           "CACO3"
         ],
-        "ptf_support_provision": "",
+        "ptf_support_provision_array": [],
         "ptf_depth_cm": 0,
         "r_library": "",
         "best_json": true,

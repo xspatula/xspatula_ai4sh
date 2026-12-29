@@ -240,7 +240,7 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
         values_D = {}
 
-        for sample_id, _subsample, _replicate, name, alias, value, _unit in recs:
+        for sample_id, _subsample, _replicate, name, alias, value, _unit, _method in recs:
 
             if value is None:
                 continue
@@ -520,11 +520,9 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
         '''Cumulative infiltration I(t) per test with the steady state line, the two-term fit (suction, depths) and,
         for best-slope, the transient fit.'''
 
-        import matplotlib
-
-        matplotlib.use('Agg')
-
-        import matplotlib.pyplot as plt
+        # A pyplot-free Figure renders to file without switching the backend: matplotlib.use('Agg') here made every
+        # later plt.show() of the kernel fail ("FigureCanvasAgg is non-interactive") - 2026-12-30
+        from matplotlib.figure import Figure
 
         n = len(plot_L)
 
@@ -532,7 +530,9 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
 
         nrows = int(math.ceil(n / ncols))
 
-        fig, axes = plt.subplots(nrows, ncols, figsize=(3.2 * ncols, 2.6 * nrows), squeeze=False)
+        fig = Figure(figsize=(3.2 * ncols, 2.6 * nrows))
+
+        axes = fig.subplots(nrows, ncols, squeeze=False)
 
         for ax, p_D in zip(axes.flat, plot_L):
 
@@ -580,8 +580,6 @@ class Process_calculate(Soil_water_capacity_mixin, Process_select):
         fig.tight_layout()
 
         fig.savefig(png_fpn, dpi=150)
-
-        plt.close(fig)
 
         print('    Saved: %s' % png_fpn)
 

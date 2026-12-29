@@ -1,0 +1,36 @@
+{
+  "process": [
+    {
+      "process": "select_observations",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "ai4sh-gr-zazari 2025",
+        "min_profile": 0,
+        "max_profile": 50,
+        "provision": "",
+        "indicator_array": [
+          "clay",
+          "sand",
+          "silt",
+          "fine sand",
+          "coarse sand",
+          "fine silt",
+          "coarse silt",
+          "ph-h2o",
+          "ec",
+          "c-org",
+          "n-tot"
+        ],
+        "observation_log_array": "",
+        "harmonise": "default",
+        "harmonise_species": "soil",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "zazari_wetlab_harmonised",
+        "exclude_below_dl": false,
+        "exclude_uncertain": false
+      }
+    }
+  ]
+}

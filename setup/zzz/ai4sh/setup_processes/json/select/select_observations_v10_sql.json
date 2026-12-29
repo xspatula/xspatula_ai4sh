@@ -2,7 +2,7 @@
   "process": [
     {
       "process": "add_process",
-      "overwrite": false,
+      "overwrite": true,
       "parameters": {
         "root_process": "select_data",
         "process": "select_observations",
@@ -150,6 +150,30 @@
               "required": false,
               "default_value": "default",
               "hint": "Target feature symbols JSON giving the unit each indicator is translated to; default = the package default",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "harmonise",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "Harmonise analysis methods (and units) across provisions: none, default (default/harmonise/harmonise_default.json), provision:<name> (that provision as template) or a harmonise JSON path; applied translations are reported in the params JSON",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "harmonise_species",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "soil",
+              "hint": "Substance species of the analysis method translations used by harmonise",
               "schema_table": {
                 "schema": "observation",
                 "table": "sample",

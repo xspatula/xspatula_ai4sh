@@ -1,0 +1,73 @@
+{
+  "_comment": "Target analysis method and unit per indicator when data from several provisions are combined. Template: the ai4sh-agrolab provision (sand/silt: the ISO 11277 methods of its fine/coarse fractions). An indicator not listed keeps its native method and unit.",
+  "harmonise": {
+    "c-org": {
+      "analysis_method": "c-org iso 10694:1995",
+      "unit": "weight percent"
+    },
+    "ca2+": {
+      "analysis_method": "ca2+ iso 11260:2018",
+      "unit": "cmol*kg^-1"
+    },
+    "cec": {
+      "analysis_method": "cec iso 11260:1994",
+      "unit": "cmol*kg^-1"
+    },
+    "clay": {
+      "analysis_method": "clay iso 13320:2009",
+      "unit": "weight percent"
+    },
+    "coarse sand": {
+      "analysis_method": "iso sand 11277:1998",
+      "unit": "weight percent"
+    },
+    "coarse silt": {
+      "analysis_method": "iso silt 11277:1998",
+      "unit": "weight percent"
+    },
+    "ec": {
+      "analysis_method": "ec iso 11265:1994",
+      "unit": "us*cm^-1"
+    },
+    "fine sand": {
+      "analysis_method": "iso sand 11277:1998",
+      "unit": "weight percent"
+    },
+    "fine silt": {
+      "analysis_method": "iso silt 11277:1998",
+      "unit": "weight percent"
+    },
+    "k+": {
+      "analysis_method": "k+ iso 11260:2018",
+      "unit": "cmol*kg^-1"
+    },
+    "mg2+": {
+      "analysis_method": "mg2+ iso 11260:2018",
+      "unit": "cmol*kg^-1"
+    },
+    "n-tot": {
+      "analysis_method": "n-tot iso 11261:1995",
+      "unit": "weight percent"
+    },
+    "na+": {
+      "analysis_method": "na+ iso 11260:2018",
+      "unit": "cmol*kg^-1"
+    },
+    "p-ext": {
+      "analysis_method": "p-ext iso 11263:1994",
+      "unit": "mg*g^-1"
+    },
+    "ph-h2o": {
+      "analysis_method": "iso ph 10390:2005",
+      "unit": "ph"
+    },
+    "sand": {
+      "analysis_method": "iso sand 11277:1998",
+      "unit": "weight percent"
+    },
+    "silt": {
+      "analysis_method": "iso silt 11277:1998",
+      "unit": "weight percent"
+    }
+  }
+}

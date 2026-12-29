@@ -6,7 +6,7 @@
   "process": [
     {
       "execute": true,
-      "verbose": 0,
+      "verbose": 1,
       "overwrite": false,
       "delete": false
     }

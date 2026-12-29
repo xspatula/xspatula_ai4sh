@@ -37,6 +37,8 @@ from src.ai4sh import soil_hydraulics as sh
 
 from src.ai4sh import euptf
 
+from src.ai4sh.harmonise import Harmoniser, MissingTranslation, Values_by_priority
+
 # Short column names of the BEST results
 BEST_SHORT_D = {'saturated water content': 'theta_s', 'saturated hydraulic conductivity': 'ks',
                 'hg water pressure head scale parameter': 'hg', 'n shape parameter of retention curve': 'n',
@@ -55,6 +57,9 @@ SUPPORT_INDICATORS_D = {'OC': (['c-org', 'organic carbon'], ('weight percent', '
                         'CEC': (['cec'], ('cmol*kg^-1', 'meq*100g^-1'))}
 
 DEFAULT_PREDICTORS = ['OC', 'BD', 'PH_H2O', 'CEC', 'CACO3']
+
+# Texture classes read from the texture provisions (as calculate.TEXTURE_CLASSES; not imported: calculate imports this module)
+TEXTURE_CLASSES = [c for c, _ in best.PSD_CLASS_LIMITS] + ['silt', 'sand']
 
 
 class Soil_water_capacity_mixin:
@@ -78,11 +83,34 @@ class Soil_water_capacity_mixin:
 
             raw_log_id = raw_log[0]
 
-        texture_provision = self._Find_one('observation_utility', 'provision',
-                                           self._Param('texture_provision', 'ai4sh-agrolab'))
+        texture_provision_L = self._Swc_provisions('texture_provision_array', 'texture_provision', 'ai4sh-agrolab')
 
-        if not texture_provision:
+        if not texture_provision_L:
             return
+
+        support_provision_L = self._Swc_provisions('ptf_support_provision_array', 'ptf_support_provision', '')
+
+        if support_provision_L is None:
+            return
+
+        support_provision_L = support_provision_L or texture_provision_L
+
+        harmoniser = Harmoniser(self._Param('harmonise', 'none'), self._Param('harmonise_species', 'soil'),
+                                self.pg_ai4sh_C, self.pg_session_C, self.verbose)
+
+        if not harmoniser.ok:
+            return
+
+        combine = (self._Param('texture_combine', 'first') or 'first').lower()
+
+        if combine not in ('first', 'mean'):
+
+            print('    ❌ ERROR: texture_combine must be first or mean, not %s' % combine)
+
+            return
+
+        # The texture source(s) as one name for the output files and the provenance (e.g. ai4sh-agrolab+ai4sh-ibec)
+        texture_provision = (None, '+'.join(p[1] for p in texture_provision_L), None)
 
         settings_D = self._Best_settings()
 
@@ -113,7 +141,10 @@ class Soil_water_capacity_mixin:
 
         sample_ids = {t[1] for t in tests}
 
-        texture_D = self._Texture_by_sample(sample_ids, texture_provision[0])
+        texture_D, texture_source_D = self._Texture_by_priority(sample_ids, texture_provision_L, combine, harmoniser)
+
+        if texture_D is None:
+            return
 
         stored_D = self._Stored_best(sample_ids)
 
@@ -137,6 +168,9 @@ class Soil_water_capacity_mixin:
             infil_L.extend(infil)
 
         df = pd.DataFrame(rows)
+
+        # The provision(s) whose texture each test used
+        df['texture_provision'] = df['sample_id'].map(texture_source_D) if 'sample_id' in df.columns else None
 
         # Optional BEST model-consistency outputs, as calculate_best_infiltration writes them: the settings, inputs,
         # diagnostics and values of every test (json) and I(t) with the steady line and the two-term fit (png)
@@ -166,9 +200,19 @@ class Soil_water_capacity_mixin:
 
         if self._Param('ptf', 'euptfv2').lower() == 'euptfv2':
 
-            df, ptf_curves, ptf_D = self._Apply_euptf(df, sample_ids, texture_provision)
+            df, ptf_curves, ptf_D = self._Apply_euptf(df, sample_ids, support_provision_L, harmoniser)
+
+            if df is None:
+                return
 
             curve_L.extend(ptf_curves)
+
+        self.swc_sources_D = {
+            'texture_provision_array': [p[1] for p in texture_provision_L], 'texture_combine': combine,
+            'ptf_support_provision_array': [p[1] for p in support_provision_L],
+            'texture_provision_per_sample': {str(k): v for k, v in sorted(texture_source_D.items())},
+            'harmonise': harmoniser.raw, 'harmonise_species': harmoniser.species,
+            'harmonisation': harmoniser.report_D}
 
         self._Print_swc_summary(df)
 
@@ -180,7 +224,7 @@ class Soil_water_capacity_mixin:
         if best_json:
 
             best_D = {'process': 'soil_water_capacity', 'sampling_log': sampling_log[1],
-                      'best_observation_log': best_log, 'texture_provision': texture_provision[1],
+                      'best_observation_log': best_log, 'texture_provision': texture_provision[1], **self.swc_sources_D,
                       'settings': settings_D, 'tests': best_side_L}
 
             with open('%s_best.json' % stem, 'w') as f:
@@ -282,7 +326,7 @@ class Soil_water_capacity_mixin:
                 sampling_log, best_provision, 'BEST %s calculated in xspatula with Monte Carlo standard deviations '
                 '(soil_water_capacity)' % settings_D['variant'],
                 {'process': 'soil_water_capacity', 'sampling_log': sampling_log[1],
-                 'texture_provision': texture_provision[1], 'settings': settings_D, 'monte_carlo': mc_D,
+                 'texture_provision': texture_provision[1], **self.swc_sources_D, 'settings': settings_D, 'monte_carlo': mc_D,
                  'standard_deviation': '(p95 - p05) / 3.29 of the Monte Carlo runs; saturated hydraulic conductivity: '
                                        'sd of log10(Ks), (log10 p95 - log10 p05) / 3.29'}))
 
@@ -325,7 +369,7 @@ class Soil_water_capacity_mixin:
                 log_rows.append(self._Calculated_log_row(
                     sampling_log, ptf_provision, 'euptfv2 pedotransfer functions run by xspatula (soil_water_capacity)',
                     {'process': 'soil_water_capacity', 'sampling_log': sampling_log[1],
-                     'texture_provision': texture_provision[1], 'ptf': ptf_D, 'value': 'point prediction (pred)',
+                     'texture_provision': texture_provision[1], **self.swc_sources_D, 'ptf': ptf_D, 'value': 'point prediction (pred)',
                      'standard_deviation': '(p95 - p05) / 3.29 of the euptfv2 quantile prediction; saturated hydraulic '
                                            'conductivity: sd of log10(Ks), (log10 p95 - log10 p05) / 3.29'}))
 
@@ -394,7 +438,7 @@ class Soil_water_capacity_mixin:
 
         out_D = {}
 
-        for sample_id, _sub, _rep, ind_name, _alias, value, _unit in recs:
+        for sample_id, _sub, _rep, ind_name, _alias, value, _unit, _method in recs:
 
             if value is not None:
                 out_D.setdefault(sample_id, {}).setdefault(ind_name, []).append(float(value))
@@ -521,33 +565,165 @@ class Soil_water_capacity_mixin:
     # euptfv2
     # ------------------------------------------------------------------
 
-    def _Support_predictors(self, sample_ids, texture_provision):
-        '''{sample_id: {OC|CACO3|PH_H2O|CEC: value}} from the support provision (default: the texture provision);
-        values in another unit than euptfv2 expects are skipped with a warning.'''
+    def _Swc_provisions(self, array_param, single_param, default):
+        '''The provisions of a priority list parameter (highest priority first), or of the single (older) parameter
+        when the list is empty. Returns [(id, name, tag)], [] if neither is set, or None if one is not found.'''
 
-        provision = texture_provision
+        names = self._Parse_array(array_param)
 
-        name = self._Param('ptf_support_provision')
+        if not names:
 
-        if name:
+            single = self._Param(single_param, default)
+
+            names = [single] if single else []
+
+        provision_L = []
+
+        for name in names:
 
             provision = self._Find_one('observation_utility', 'provision', name)
 
             if not provision:
-                return {}
+                return None
+
+            provision_L.append(provision)
+
+        return provision_L
+
+    def _Harmonised_recs(self, sample_ids, provision_L, indicators, key_fn, harmoniser):
+        '''[(sample_id, provision_name, key, value, unit, source_D)] of the indicators from every provision of
+        provision_L, each value translated to its harmonise target (src/ai4sh/harmonise.py); source_D is reported
+        (harmoniser.Report) by the caller for the values it uses. key_fn(name, alias) gives the key of an indicator or
+        None to skip it. Returns None if the user stops at a missing translation.'''
+
+        out_L, skipped = [], set()
+
+        for provision in provision_L:
+
+            recs = self.pg_ai4sh_C._Retrieve_sample_texture(sample_ids, provision[0], indicators, self.pg_session_C)
+
+            for sample_id, _sub, _rep, ind_name, alias, value, unit, method in recs:
+
+                key = key_fn(ind_name, alias)
+
+                if key is None or value is None or (provision[1], key) in skipped:
+                    continue
+
+                dst_method, dst_unit = harmoniser.Target(key, aliases=(alias, ind_name))
+
+                try:
+                    value, source_D = harmoniser.Translate(float(value), key, unit, method, dst_unit, dst_method,
+                                                           provision[1], report=False)
+
+                except MissingTranslation as e:
+
+                    print('    ⚠️  %s' % e)
+
+                    confirm = input("⚠️ Continue without %s from %s (%s translation missing)? (y); stop(n): "
+                                    % (key, provision[1], e.kind))
+
+                    if confirm.lower() != 'y':
+                        return None
+
+                    skipped.add((provision[1], key))
+
+                    continue
+
+                out_L.append((sample_id, provision[1], key, value, dst_unit or unit, source_D))
+
+        return out_L
+
+    def _Texture_by_priority(self, sample_ids, provision_L, combine, harmoniser):
+        '''({sample_id: {class: percent}}, {sample_id: provision name(s)}) of the texture provisions, harmonised.
+
+        combine first: per sample the first provision (in the list order) with a complete texture (clay, silt and sand,
+        directly or as fine + coarse); mean: the mean of all provisions with a complete texture (in their common
+        classes, else as clay/silt/sand). Returns (None, None) if the user stops at a missing translation.
+        '''
+        recs = self._Harmonised_recs(sample_ids, provision_L, TEXTURE_CLASSES,
+                                     lambda name, alias: alias if alias in TEXTURE_CLASSES else name, harmoniser)
+
+        if recs is None:
+            return None, None
+
+        def Complete(v_D):
+
+            def Has(direct, fine, coarse):
+                return direct in v_D or (fine in v_D and coarse in v_D)
+
+            return 'clay' in v_D and Has('silt', 'fine silt', 'coarse silt') and Has('sand', 'fine sand', 'coarse sand')
+
+        names = [p[1] for p in provision_L]
+
+        quads = [(r[0], r[1], r[2], r[3]) for r in recs]
+
+        def Report_used(source_D):
+            # Report the translations of the values that went into the texture of each sample
+            for r in recs:
+                if r[1] in source_D.get(r[0], '').split('+'):
+                    harmoniser.Report(r[2], r[5])
+
+        if combine == 'first':
+
+            texture_D, source_D = Values_by_priority(quads, names, Complete)
+
+            Report_used(source_D)
+
+            return texture_D, source_D
+
+        texture_D, source_D = {}, {}
+
+        for sample_id in {q[0] for q in quads}:
+
+            sample_quads = [q for q in quads if q[0] == sample_id]
+
+            complete_L = []
+
+            for name in names:
+
+                v_D, _ = Values_by_priority([q for q in sample_quads if q[1] == name], [name], Complete)
+
+                if v_D:
+                    complete_L.append((name, v_D[sample_id]))
+
+            if not complete_L:
+                continue
+
+            if len({frozenset(v) for _, v in complete_L}) > 1:
+
+                def Three(v_D):
+                    return {'clay': v_D['clay'],
+                            'silt': v_D.get('silt', (v_D.get('fine silt') or 0) + (v_D.get('coarse silt') or 0)),
+                            'sand': v_D.get('sand', (v_D.get('fine sand') or 0) + (v_D.get('coarse sand') or 0))}
+
+                complete_L = [(n, Three(v)) for n, v in complete_L]
+
+            keys = complete_L[0][1].keys()
+
+            texture_D[sample_id] = {k: float(np.mean([v[k] for _, v in complete_L])) for k in keys}
+
+            source_D[sample_id] = '+'.join(n for n, _ in complete_L)
+
+        Report_used(source_D)
+
+        return texture_D, source_D
+
+    def _Support_predictors(self, sample_ids, provision_L, harmoniser):
+        '''{sample_id: {OC|CACO3|PH_H2O|CEC: value}}: per sample and predictor the first provision of provision_L that
+        has it, harmonised; values in another unit than euptfv2 expects are skipped with a warning. None if the user
+        stops at a missing translation.'''
 
         alias_D = {a: key for key, (aliases, _units) in SUPPORT_INDICATORS_D.items() for a in aliases}
 
-        recs = self.pg_ai4sh_C._Retrieve_sample_texture(sample_ids, provision[0], list(alias_D), self.pg_session_C)
+        recs = self._Harmonised_recs(sample_ids, provision_L, list(alias_D),
+                                     lambda name, alias: alias_D.get(alias) or alias_D.get(name), harmoniser)
 
-        values_D, warned = {}, set()
+        if recs is None:
+            return None
 
-        for sample_id, _sub, _rep, ind_name, alias, value, unit in recs:
+        quads, warned = [], set()
 
-            key = alias_D.get(alias) or alias_D.get(ind_name)
-
-            if key is None or value is None:
-                continue
+        for sample_id, provision, key, value, unit, _source in recs:
 
             if str(unit or '').lower() not in SUPPORT_INDICATORS_D[key][1]:
 
@@ -558,12 +734,27 @@ class Soil_water_capacity_mixin:
 
                 continue
 
-            values_D.setdefault(sample_id, {}).setdefault(key, []).append(float(value))
+            quads.append((sample_id, provision, key, value))
 
-        return {s: {k: float(np.mean(v)) for k, v in d.items()} for s, d in values_D.items()}
+        # Priority per predictor: a sample may get OC from one provision and CEC from another
+        support_D = {}
 
-    def _Apply_euptf(self, df, sample_ids, texture_provision):
-        '''Add the euptfv2 predictions (pred + quantiles) to df; returns (df, PTF curve rows, sidecar dict).'''
+        for key in SUPPORT_INDICATORS_D:
+
+            values_D, used_D = Values_by_priority([q for q in quads if q[2] == key], [p[1] for p in provision_L])
+
+            for sample_id, v_D in values_D.items():
+                support_D.setdefault(sample_id, {})[key] = v_D[key]
+
+            for r in recs:
+                if r[2] == key and used_D.get(r[0]) == r[1] and str(r[4] or '').lower() in SUPPORT_INDICATORS_D[key][1]:
+                    harmoniser.Report(key, r[5])
+
+        return support_D
+
+    def _Apply_euptf(self, df, sample_ids, support_provision_L, harmoniser):
+        '''Add the euptfv2 predictions (pred + quantiles) to df; returns (df, PTF curve rows, sidecar dict), df None if
+        the user stops at a missing translation.'''
 
         predictors = [p.upper() for p in (self._Parse_array('ptf_predictor_array') or DEFAULT_PREDICTORS)]
 
@@ -572,7 +763,10 @@ class Soil_water_capacity_mixin:
         if unknown:
             print('    ⚠️  ptf_predictor_array: unknown %s (allowed %s)' % (unknown, euptf.SUPPORT_PREDICTORS))
 
-        support_D = self._Support_predictors(sample_ids, texture_provision)
+        support_D = self._Support_predictors(sample_ids, support_provision_L, harmoniser)
+
+        if support_D is None:
+            return None, [], {'applied': False}
 
         depth_cm = self._Param('ptf_depth_cm', 0)
 
@@ -717,7 +911,7 @@ class Soil_water_capacity_mixin:
         pd.DataFrame(infil_L).to_parquet('%s_infiltration.parquet' % stem, index=False)
 
         sidecar_D = {'process': 'soil_water_capacity', 'sampling_log': sampling_log[1],
-                     'texture_provision': texture_provision[1], 'best_settings': settings_D, 'monte_carlo': mc_D,
+                     'texture_provision': texture_provision[1], **self.swc_sources_D, 'best_settings': settings_D, 'monte_carlo': mc_D,
                      'field_capacity_head_cm': settings_D['field_capacity_head_cm'],
                      'wilting_point_head_cm': settings_D['wilting_point_head_cm'], 'ptf': ptf_D, 'tests': side_L}
 

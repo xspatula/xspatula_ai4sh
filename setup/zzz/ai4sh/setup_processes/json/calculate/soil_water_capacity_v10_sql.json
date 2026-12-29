@@ -2,7 +2,7 @@
   "process": [
     {
       "process": "add_process",
-      "overwrite": false,
+      "overwrite": true,
       "parameters": {
         "root_process": "calculate_data",
         "process": "soil_water_capacity",
@@ -56,7 +56,55 @@
               "parameter_type": "text",
               "required": false,
               "default_value": "ai4sh-agrolab",
-              "hint": "Provision (name, alias or tag) of the particle size data (clay, fine silt, coarse silt, fine sand, coarse sand, or clay, silt, sand)",
+              "hint": "Single texture provision (older form); used when texture_provision_array is empty",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "texture_provision_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Texture provisions in priority order (name, alias or tag), e.g. ai4sh-agrolab, ai4sh-ibec; per sample the first with a complete texture is used (texture_combine first)",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
+                "write": false
+              }
+            },
+            {
+              "parameter": "texture_combine",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "first",
+              "hint": "first: per sample the first provision of texture_provision_array with a complete texture; mean: the mean of all provisions with a complete texture",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "harmonise",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "Harmonise analysis methods and units of the texture and PTF support values: none, default, provision:<name> or a harmonise JSON path (src/ai4sh/harmonise.py)",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "harmonise_species",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "soil",
+              "hint": "Substance species of the analysis method translations used by harmonise",
               "schema_table": {
                 "schema": "observation_utility",
                 "table": "provision",
@@ -392,10 +440,22 @@
               "parameter_type": "text",
               "required": false,
               "default_value": "",
-              "hint": "Provision of OC, pH, CEC, CaCO3; empty = texture_provision",
+              "hint": "Provision of OC, pH, CEC, CaCO3; empty = texture_provision (older form; used when ptf_support_provision_array is empty)",
               "schema_table": {
                 "schema": "observation_utility",
                 "table": "provision",
+                "write": false
+              }
+            },
+            {
+              "parameter": "ptf_support_provision_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Provisions of the euptfv2 support predictors (OC, pH, CEC, CaCO3) in priority order, per sample and predictor; empty = ptf_support_provision, else the texture provisions",
+              "schema_table": {
+                "schema": "observation",
+                "table": "infiltration_beerkan",
                 "write": false
               }
             },

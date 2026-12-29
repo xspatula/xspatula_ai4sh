@@ -2,7 +2,7 @@
   "process": [
     {
       "process": "add_process",
-      "overwrite": false,
+      "overwrite": true,
       "parameters": {
         "root_process": "manage_table_data",
         "process": "manage_analysis_method_translate",
@@ -32,7 +32,7 @@
               }
             },
             {
-              "parameter": "src_method_id__method_name",
+              "parameter": "src_analysis_method_id__analysis_method_name",
               "parameter_type": "text",
               "required": true,
               "default_value": "",
@@ -48,7 +48,7 @@
               }
             },
             {
-              "parameter": "dst_method_id__method_name",
+              "parameter": "dst_analysis_method_id__analysis_method_name",
               "parameter_type": "text",
               "required": true,
               "default_value": "",
@@ -67,7 +67,7 @@
               "parameter": "factor",
               "parameter_type": "float",
               "required": true,
-              "default_value": "",
+              "default_value": 1,
               "hint": "The multiplication factor to apply for the translation",
               "schema_table": {
                 "schema": "observation_utility",
@@ -83,7 +83,7 @@
               "parameter": "addon",
               "parameter_type": "float",
               "required": false,
-              "default_value": "",
+              "default_value": 0,
               "hint": "The addend to be added to the translation after the multiplication",
               "schema_table": {
                 "schema": "observation_utility",
@@ -99,7 +99,7 @@
               "parameter": "exponent",
               "parameter_type": "float",
               "required": false,
-              "default_value": "",
+              "default_value": 1,
               "hint": "Any exponential function applied after the multiplication and addon",
               "schema_table": {
                 "schema": "observation_utility",

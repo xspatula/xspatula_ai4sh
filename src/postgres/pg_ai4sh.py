@@ -711,6 +711,34 @@ class PG_manage_AI4SH:
 
         return (value * factor + addon) ** exponent
 
+    def _Retrieve_method_translation(self, query_D, pg_session_C):
+        '''query_D: {species_name, src_method_name, dst_method_name}. Returns (factor, addon, exponent) of
+        observation_utility.analysis_method_translate, or None if there is no translation.'''
+
+        sql = "SELECT AMT.factor, AMT.addon, AMT.exponent \
+            FROM observation_utility.analysis_method_translate AS AMT \
+            INNER JOIN observation_utility.species AS SP ON AMT.species_id = SP.id \
+            INNER JOIN observation_utility.analysis_method AS SRC ON AMT.src_analysis_method_id = SRC.id \
+            INNER JOIN observation_utility.analysis_method AS DST ON AMT.dst_analysis_method_id = DST.id \
+            WHERE (SP.name = %s OR SP.alias = %s) AND SRC.name = %s AND DST.name = %s;"
+
+        return pg_session_C._Execute_search_single_sql(sql, [query_D['species_name'], query_D['species_name'],
+                                                             query_D['src_method_name'], query_D['dst_method_name']])
+
+    def _Retrieve_provision_targets(self, provision_name, pg_session_C):
+        '''Return [(indicator_name, indicator_alias, analysis_method_name, unit_name)] of a provision (name, alias
+        or tag), used as the harmonisation template.'''
+
+        sql = "SELECT OUI.name, OUI.alias, OUAM.name, OUU.name \
+            FROM observation_utility.provision_indicator AS OUPI \
+            INNER JOIN observation_utility.provision AS OUP ON OUP.id = OUPI.provision_id \
+            INNER JOIN observation_utility.indicator AS OUI ON OUI.id = OUPI.indicator_id \
+            LEFT JOIN observation_utility.analysis_method AS OUAM ON OUAM.id = OUPI.analysis_method_id \
+            LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            WHERE OUP.name = %s OR OUP.alias = %s OR OUP.tag = %s;"
+
+        return pg_session_C._Execute_search_all_sql(sql, [provision_name] * 3) or []
+
     def _Retrieve_dataset_data_points(self, query_D, pg_session_C):
         '''
         '''
@@ -1322,8 +1350,8 @@ class PG_manage_AI4SH:
 
     def _Retrieve_measurements_for_scope(self, scope_D, indicator_ids, pg_session_C, observation_logs=None):
         '''Return (sample_id, indicator_id, value, unit_name, observation_log_id, observation_log_name,
-        observation_log_tag, subsample, replicate) for numeric indicators of samples in scope, optionally restricted
-        to observation logs (names or tags).
+        observation_log_tag, subsample, replicate, analysis_method_name, provision_name) for numeric indicators of samples in scope,
+        optionally restricted to observation logs (names or tags).
 
         unit_name is the unit the provision behind the measurement records the indicator in
         (observation_utility.provision_indicator.unit_id), or None if no provision/unit link exists.
@@ -1332,13 +1360,16 @@ class PG_manage_AI4SH:
 
         log_sql, log_params = self._Observation_log_sql(observation_logs)
 
-        sql = 'SELECT OO.sample_id, OOM.indicator_id, OOM.value, OUU.name, OOL.id, OOL.name, OOL.tag, OO.subsample, OO.replicate \
+        sql = 'SELECT OO.sample_id, OOM.indicator_id, OOM.value, OUU.name, OOL.id, OOL.name, OOL.tag, OO.subsample, OO.replicate, \
+                OUAM.name, OUP.name \
             FROM observation.observation_measurement AS OOM \
             INNER JOIN observation.observation AS OO ON OOM.observation_id = OO.id \
             INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
+            LEFT JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
             LEFT JOIN observation_utility.provision_indicator AS OUPI \
                 ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
             LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            LEFT JOIN observation_utility.analysis_method AS OUAM ON OUAM.id = OUPI.analysis_method_id \
             WHERE OOM.indicator_id = ANY(%%s) AND OO.sample_id IN (%s)%s;' % (scope_sql, log_sql)
 
         return pg_session_C._Execute_search_all_sql(sql, [list(indicator_ids)] + params + log_params) or []
@@ -1869,9 +1900,9 @@ class PG_manage_AI4SH:
         '''Return the particle size (texture) measurements of the samples from one provision (e.g. the wetlab).
 
         indicators: indicator names or aliases (e.g. clay, fine silt, ...). One row per measurement:
-        (sample id, subsample, replicate, indicator name, indicator alias, value, unit name).
+        (sample id, subsample, replicate, indicator name, indicator alias, value, unit name, analysis method name).
         '''
-        sql = 'SELECT OO.sample_id, OO.subsample, OO.replicate, OUI.name, OUI.alias, OOM.value, OUU.name \
+        sql = 'SELECT OO.sample_id, OO.subsample, OO.replicate, OUI.name, OUI.alias, OOM.value, OUU.name, OUAM.name \
             FROM observation.observation_measurement AS OOM \
             INNER JOIN observation.observation AS OO ON OO.id = OOM.observation_id \
             INNER JOIN observation.observation_log AS OOL ON OOL.id = OO.observation_log_id \
@@ -1879,6 +1910,7 @@ class PG_manage_AI4SH:
             LEFT JOIN observation_utility.provision_indicator AS OUPI \
                 ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
             LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            LEFT JOIN observation_utility.analysis_method AS OUAM ON OUAM.id = OUPI.analysis_method_id \
             WHERE OO.sample_id = ANY(%s) AND OOL.provision_id = %s \
                 AND (OUI.name = ANY(%s) OR OUI.alias = ANY(%s)) \
             ORDER BY OO.sample_id, OO.subsample, OO.replicate, OUI.name;'
@@ -1898,7 +1930,7 @@ class PG_manage_AI4SH:
     def _Retrieve_observations_for_scope(self, scope_D, indicator_ids, pg_session_C, observation_logs=None, provision_id=None):
         '''Return one row per measurement, unaggregated, for numeric indicators of samples in scope:
         (observation_id, sample_id, observation_log_name, observation_log_tag, serial_nr, subsample, replicate,
-        observed_at, indicator_id, value, below_dl, uncertain, unit_name).
+        observed_at, indicator_id, value, below_dl, uncertain, unit_name, analysis_method_name).
 
         Optionally restricted to observation logs (names or tags) and to one provision (instrument/service).
         serial_nr is the provision serial nr of the observation (observation_provision_serial_nr), None if not
@@ -1916,7 +1948,8 @@ class PG_manage_AI4SH:
 
         sql = 'SELECT OO.id, OO.sample_id, OOL.name, OOL.tag, \
                 CASE WHEN COALESCE(OOPS.provision_serial_nr_id, 0) = 0 THEN NULL ELSE OUPS.serial_nr END, \
-                OO.subsample, OO.replicate, OO.observed_at, OOM.indicator_id, OOM.value, OOM.below_dl, OOM.uncertain, OUU.name \
+                OO.subsample, OO.replicate, OO.observed_at, OOM.indicator_id, OOM.value, OOM.below_dl, OOM.uncertain, OUU.name, \
+                OUAM.name \
             FROM observation.observation_measurement AS OOM \
             INNER JOIN observation.observation AS OO ON OOM.observation_id = OO.id \
             INNER JOIN observation.observation_log AS OOL ON OO.observation_log_id = OOL.id \
@@ -1925,6 +1958,7 @@ class PG_manage_AI4SH:
             LEFT JOIN observation_utility.provision_indicator AS OUPI \
                 ON OUPI.provision_id = OOL.provision_id AND OUPI.indicator_id = OOM.indicator_id \
             LEFT JOIN observation_utility.unit AS OUU ON OUU.id = OUPI.unit_id \
+            LEFT JOIN observation_utility.analysis_method AS OUAM ON OUAM.id = OUPI.analysis_method_id \
             WHERE OOM.indicator_id = ANY(%%s) AND OO.sample_id IN (%s)%s%s \
             ORDER BY OO.id;' % (scope_sql, log_sql, provision_sql)
 

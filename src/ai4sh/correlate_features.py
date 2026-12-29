@@ -29,7 +29,8 @@ Matching and sites (2026-12-28, for the soil water capacity correlations):
   i.e. sampling_log_tag + the sample name before "@" (1-sand@0-20 and 1-sand@20-50 are point 1-sand); the feature
   columns are pivoted by depth (clay@0-20, clay@20-50). No holdout with point.
 - derived_features "sand = fine sand + coarse sand; silt = fine silt + coarse silt": sums added to the features
-  (NaN if a part is missing), before the depth pivot.
+  (NaN if a part is missing), before the depth pivot. Alternatives with |, e.g. "sand = sand (0.06-2.0 mm) | fine
+  sand + coarse sand": per row the first alternative with all parts present.
 - group_by sampling_log: each pair is also correlated within sites ({method}-within): site means removed (Spearman
   ranked within site first), only sites with >= min_group_n pairs (default 6), permutation p within sites, BH per
   target. Pooled r across sites is mostly site differences; the within-site r is the soil effect. All sites stay in
@@ -194,7 +195,10 @@ def Depth_sort_key(depth):
 
 
 def Parse_derived_features(raw):
-    '''derived_features "sand = fine sand + coarse sand; silt = fine silt + coarse silt" -> {name: [parts]}.
+    '''derived_features "sand = fine sand + coarse sand; silt = fine silt + coarse silt" -> {name: [[parts]]}.
+
+    Alternatives are separated by |, e.g. "sand = sand (0.06-2.0 mm) | fine sand + coarse sand": per row the first
+    alternative whose parts are all present is used (labs that report sand directly and labs that report fractions).
     Text, not JSON, because process text parameters may arrive lowercased and quoted JSON is awkward in a job.'''
 
     derived_D = {}
@@ -204,12 +208,14 @@ def Parse_derived_features(raw):
         if '=' not in item:
             continue
 
-        name, parts = item.split('=', 1)
+        name, rhs = item.split('=', 1)
 
-        parts = [x.strip() for x in parts.split('+') if x.strip()]
+        alternatives = [[x.strip() for x in alt.split('+') if x.strip()] for alt in rhs.split('|')]
 
-        if name.strip() and parts:
-            derived_D[name.strip()] = parts
+        alternatives = [a for a in alternatives if a]
+
+        if name.strip() and alternatives:
+            derived_D[name.strip()] = alternatives
 
     return derived_D
 
@@ -754,18 +760,28 @@ class Correlate_features_mixin:
 
             return
 
-        # derived_features: sums of feature columns (e.g. sand = fine sand + coarse sand); NaN if a part is missing
-        for name, parts in derived_D.items():
+        # derived_features: sums of feature columns (e.g. sand = fine sand + coarse sand); NaN if a part is missing.
+        # With alternatives (a | b + c) each row gets the first alternative whose parts are all present
+        for name, alternatives in derived_D.items():
 
-            absent = [c for c in parts if c not in f_df.columns]
+            usable = [parts for parts in alternatives if all(c in f_df.columns for c in parts)]
 
-            if absent:
+            if not usable:
 
-                print('    ⚠️  derived feature "%s": %s not in %s - skipped' % (name, absent, f_stem))
+                print('    ⚠️  derived feature "%s": %s not in %s - skipped' % (
+                    name, sorted({c for parts in alternatives for c in parts if c not in f_df.columns}), f_stem))
 
                 continue
 
-            f_df[name] = f_df[parts].sum(axis=1, min_count=len(parts))
+            derived = None
+
+            for parts in usable:
+
+                values = f_df[parts].sum(axis=1, min_count=len(parts))
+
+                derived = values if derived is None else derived.combine_first(values)
+
+            f_df[name] = derived
 
         if is_taxa:
 

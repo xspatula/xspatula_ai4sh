@@ -34,7 +34,7 @@
         ],
         "group_by": "sampling_log",
         "min_group_n": 6,
-        "derived_features": "sand = fine sand (0.06-0.2 mm) + coarse sand (0.2 - 2.0 mm); silt = fine silt (0.002-0.02 mm) + coarse silt (0.02-0.06 mm)",
+        "derived_features": "sand = fine sand (0.06-0.2 mm) + coarse sand (0.2 - 2.0 mm) | sand (0.06-2.0 mm); silt = fine silt (0.002-0.02 mm) + coarse silt (0.02-0.06 mm) | silt (0.002-0.06 mm)",
         "feature_prefix": "",
         "report": "matrix",
         "top_n": 0,

@@ -11,13 +11,22 @@
         "max_profile": 50,
         "indicator_array": [
           "clay (<0.002 mm)",
+          "silt (0.002-0.06 mm)",
           "fine silt (0.002-0.02 mm)",
           "coarse silt (0.02-0.06 mm)",
+          "sand (0.06-2.0 mm)",
           "fine sand (0.06-0.2 mm)",
           "coarse sand (0.2 - 2.0 mm)",
           "bulk density"
         ],
         "observation_log_array": "",
+        "provision_array": [
+          "ai4sh-agrolab",
+          "ai4sh-ibec",
+          "soil cylinder"
+        ],
+        "harmonise": "default",
+        "harmonise_species": "soil",
         "output_root_fp": "./project_soil_hydraulics/data",
         "output_name": "swc_soil_0-50",
         "aggregate": "average"

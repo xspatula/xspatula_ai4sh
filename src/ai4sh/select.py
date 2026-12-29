@@ -79,6 +79,8 @@ from src.utils.json_read_write import Dump_json
 
 from src.ai4sh.feature_symbols import Load_target_units
 
+from src.ai4sh.harmonise import Harmoniser, MissingTranslation
+
 from src.ai4sh.parquet_units import Save_parquet_with_units, Read_parquet_with_units, INDICATOR_STEPS
 
 from src.ai4sh.previous_dataframe import Register_parquet
@@ -1092,30 +1094,61 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
 
         return spectra_df, wl_col_names, output_wl
 
-    def _Translate_units(self, lab_df):
-        '''Translate recorded units to the target unit from targetfeaturesymbols.json, so indicator values
-        are always saved in one consistent unit per indicator — required for merging Parquet subsets from
-        different provisions/datasets later on.
+    def _Ask_skip(self, label, what):
+        '''Ask whether to continue without indicator label (a translation is missing). True = skip it, False = stop.'''
 
-        lab_df columns: sample_id, label, value, unit_name. Returns (lab_df without unit_name, units_D,
-        skipped labels) or None if the user stops.
+        confirm = input("⚠️ Continue without indicator '%s' (%s translation missing)? (y); stop(n): " % (label, what))
+
+        if confirm.lower() != 'y':
+            print('    Skipping — output not saved.')
+            return False
+
+        return True
+
+    def _Harmoniser(self):
+        '''The Harmoniser of this selection (harmonise, harmonise_species), created once per selection; None on error.'''
+
+        if getattr(self, 'harmoniser_C', None) is None:
+
+            self.harmoniser_C = Harmoniser(self._Param('harmonise', 'none'), self._Param('harmonise_species', 'soil'),
+                                           self.pg_ai4sh_C, self.pg_session_C, self.verbose)
+
+        return self.harmoniser_C if self.harmoniser_C.ok else None
+
+    def _Translate_units(self, lab_df):
+        '''Translate recorded values to one unit and, with the harmonise parameter, one analysis method per indicator,
+        so values from different provisions can be saved and merged together (src/ai4sh/harmonise.py).
+
+        Target unit: the harmonise target unit if set (not native), else targetfeaturesymbols.json. Target method: the
+        harmonise target method; none = native. The applied translations are reported per indicator in the params
+        JSON (harmonisation).
+
+        lab_df columns: sample_id, label, value, unit_name (+ method_name, provision_name). Returns (lab_df without
+        unit_name, method_name and provision_name, units_D, skipped labels) or None if the user stops.
         '''
         target_units_D = Load_target_units(self._Param('targetfeaturesymbols', 'default') or 'default', self.verbose)
 
-        unit_skip_labels = []
+        harmoniser = self._Harmoniser()
 
-        units_D = {}
+        if harmoniser is None:
+            return None
+
+        for col in ('method_name', 'provision_name'):
+            if col not in lab_df.columns:
+                lab_df = lab_df.assign(**{col: None})
+
+        skip_labels, units_D = [], {}
 
         for label in list(lab_df['label'].unique()):
 
             ind_mask = lab_df['label'] == label
 
+            dst_method, dst_unit = harmoniser.Target(label, fallback_unit=target_units_D.get(label))
+
             src_units = [u for u in lab_df.loc[ind_mask, 'unit_name'].unique() if u]
 
-            dst_unit = target_units_D.get(label)
-
             # No target unit or target 'native': keep whatever unit the DB recorded
-            if not dst_unit or dst_unit == 'native':
+            if not dst_unit:
 
                 if len(src_units) > 1:
                     print('    ⚠️  Indicator %s has mixed native units in the DB: %s — '
@@ -1124,44 +1157,91 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
                 if src_units:
                     units_D[label] = src_units[0]
 
-                continue
+            else:
+                units_D[label] = dst_unit
 
-            units_D[label] = dst_unit
+            groups = lab_df.loc[ind_mask].groupby(['unit_name', 'method_name', 'provision_name'], dropna=False).groups
 
-            for src_unit in src_units:
+            for (src_unit, src_method, provision), index in groups.items():
 
-                if src_unit == dst_unit:
-                    continue
+                src_unit, src_method, provision = [None if pd.isna(x) else x for x in (src_unit, src_method, provision)]
 
-                row_mask = ind_mask & (lab_df['unit_name'] == src_unit)
+                rows = lab_df.index.isin(index)
 
                 try:
 
-                    lab_df.loc[row_mask, 'value'] = self.pg_ai4sh_C._Translate_unit_value(
-                        lab_df.loc[row_mask, 'value'], src_unit, dst_unit, self.pg_session_C)
+                    lab_df.loc[rows, 'value'], _ = harmoniser.Translate(
+                        lab_df.loc[rows, 'value'], label, src_unit, src_method, dst_unit, dst_method, provision)
 
-                except Exception as e:
+                except MissingTranslation as e:
 
                     print('    ⚠️  %s' % e)
 
-                    confirm = input(
-                        "⚠️ Continue without indicator '%s' (unit translation missing)? (y); stop(n): " % label)
-
-                    if confirm.lower() != 'y':
-
-                        print('    Skipping — output not saved.')
-
+                    if not self._Ask_skip(label, e.kind):
                         return None
 
-                    unit_skip_labels.append(label)
+                    skip_labels.append(label)
 
                     units_D.pop(label, None)
 
+                    harmoniser.report_D.pop(label, None)
+
                     break
 
-        lab_df = lab_df[~lab_df['label'].isin(unit_skip_labels)]
+        self.harmonisation_D = harmoniser.report_D
 
-        return lab_df.drop(columns=['unit_name']), units_D, unit_skip_labels
+        self.harmonise_param = harmoniser.raw
+
+        lab_df = lab_df[~lab_df['label'].isin(skip_labels)]
+
+        return lab_df.drop(columns=['unit_name', 'method_name', 'provision_name']), units_D, skip_labels
+
+    def _Provision_priority(self, recs, label_D):
+        '''provision_array (priority list, highest first; name, alias or tag): keep per sample and indicator only the
+        measurements of the first listed provision that has it; measurements of unlisted provisions are dropped.
+        Empty = all records. A provision that is not found is reported by _Find_one and left out.
+        recs: _Retrieve_measurements_for_scope rows (provision name last). Returns (recs, {label: {provision: n}}).
+        '''
+        priority_L = []
+
+        for name in self._Parse_array('provision_array'):
+
+            # name, alias or tag in the job; the records carry the provision name
+            provision = self._Find_one('observation_utility', 'provision', name)
+
+            if provision:
+                priority_L.append(provision[1].lower())
+
+        if not priority_L:
+            return recs, {}
+
+        rank_D = {}
+
+        for r in recs:
+
+            prov = (r[10] or '').lower()
+
+            if prov in priority_L:
+
+                key = (r[0], r[1])
+
+                rank_D[key] = min(rank_D.get(key, len(priority_L)), priority_L.index(prov))
+
+        kept = [r for r in recs if (r[10] or '').lower() in priority_L
+                and priority_L.index((r[10] or '').lower()) == rank_D[(r[0], r[1])]]
+
+        used_D = {}
+
+        for r in {(r[0], r[1], r[10]) for r in kept}:
+            used_D.setdefault(label_D[r[1]], {}).setdefault(r[2], 0)
+            used_D[label_D[r[1]]][r[2]] += 1
+
+        if self.verbose:
+
+            for label, prov_D in used_D.items():
+                print('    %s: samples per provision %s' % (label, prov_D))
+
+        return kept, used_D
 
     def _Screen_values(self, lab_df, units_D):
         '''Drop numeric values that are missing-value codes or outside the valid range of their unit,
@@ -1222,6 +1302,10 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
             recs = self._Restrict_observation_logs(self.pg_ai4sh_C._Retrieve_measurements_for_scope(
                 scope_D, list(label_D), self.pg_session_C), 5, 'indicator/covariate', 1, label_D)
 
+            recs, used_D = self._Provision_priority(recs, label_D)
+
+            self.provision_used_D.update(used_D)
+
             if recs:
 
                 log_df = pd.DataFrame([(r[0], label_D[r[1]], r[4], r[5], r[6]) for r in recs],
@@ -1230,8 +1314,8 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
                 if not self._Single_observation_log(log_df, ['sample_id', 'label'], 'sample/indicator pairs'):
                     return None
 
-                lab_df = pd.DataFrame([(r[0], label_D[r[1]], r[2], r[3]) for r in recs],
-                                      columns=['sample_id', 'label', 'value', 'unit_name'])
+                lab_df = pd.DataFrame([(r[0], label_D[r[1]], r[2], r[3], r[9], r[10]) for r in recs],
+                                      columns=['sample_id', 'label', 'value', 'unit_name', 'method_name', 'provision_name'])
 
                 translated = self._Translate_units(lab_df)
 
@@ -1403,6 +1487,8 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         p = self.process_S.process.parameters
 
         self.class_labels_D = {}
+
+        self.harmonisation_D, self.harmonise_param, self.harmoniser_C, self.provision_used_D = {}, 'none', None, {}
 
         # ---- 1. Resolve what to select ----
         scope_D = self._Resolve_scope()
@@ -1666,6 +1752,10 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
             'covariate_rank': {f['label']: f['rank'] for f in covariates if f['kind'] == 'landscape'},
             'class_labels': {k: v for k, v in self.class_labels_D.items() if k in df.columns},
             'indicator_units': {k: v for k, v in units_D.items() if k not in wl_col_names and k not in class_cols},
+            'harmonise': self.harmonise_param,
+            'harmonisation': self.harmonisation_D,
+            'provision_array': self._Parse_array('provision_array'),
+            'provision_used': self.provision_used_D,
             'data_range': data_range,
             'sample_filter': scope_D['sample_filter'],
             'sample_source': scope_D['source']['file'] if scope_D['source'] else '',
@@ -1721,6 +1811,8 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         provision (optional) restricts to the observation logs of one provision (instrument or service).
         '''
         p = self.process_S.process.parameters
+
+        self.harmonisation_D, self.harmonise_param, self.harmoniser_C, self.provision_used_D = {}, 'none', None, {}
 
         scope_D = self._Resolve_scope()
 
@@ -1783,8 +1875,8 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         obs_cols = ['observation_id', 'sample_id', 'observation_log_name', 'observation_log_tag', 'provision_serial_nr',
                     'subsample', 'replicate', 'observed_at']
 
-        lab_df = pd.DataFrame([r[:8] + (label_D[r[8]], r[9], bool(r[10]), bool(r[11]), r[12]) for r in recs],
-                              columns=obs_cols + ['label', 'value', 'below_dl', 'uncertain', 'unit_name'])
+        lab_df = pd.DataFrame([r[:8] + (label_D[r[8]], r[9], bool(r[10]), bool(r[11]), r[12], r[13]) for r in recs],
+                              columns=obs_cols + ['label', 'value', 'below_dl', 'uncertain', 'unit_name', 'method_name'])
 
         translated = self._Translate_units(lab_df)
 
@@ -1922,6 +2014,8 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
             'max_profile': int(p.max_profile),
             'indicator_array': indicator_cols,
             'indicator_units': {k: v for k, v in units_D.items() if k in indicator_cols},
+            'harmonise': self.harmonise_param,
+            'harmonisation': {k: v for k, v in self.harmonisation_D.items() if k in indicator_cols},
             'below_dl_columns': [BELOW_DL_PREFIX + c for c in indicator_cols],
             'uncertain_columns': [UNCERTAIN_PREFIX + c for c in indicator_cols],
             'data_range': data_range,

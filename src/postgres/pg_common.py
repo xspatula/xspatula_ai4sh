@@ -914,25 +914,38 @@ class PG_common():
             # SELECT the unique columns from the matching table
             unique_columns = self._Get_unique_keys(schema_name[0], table_name)
 
-            for column in unique_columns:
+            # A value written with a micro sign (Greek mu U+03BC or micro sign U+00B5, e.g. μs*cm^-1) is also
+            # searched with the ASCII u that the catalogues use (us*cm^-1), so the two spellings never become two
+            # records (2026-12-30)
+            candidate_L = [value]
 
-                # It is not possible to search an fk value in a column that ends with _id, because it is not possible to know the name of the column in the foreign table that should be searched for the value
-                if column[0].endswith('_id'):
-                    continue
+            if isinstance(value, str) and ('\u03bc' in value or '\u00b5' in value):
+                candidate_L.append(value.replace('\u03bc', 'u').replace('\u00b5', 'u'))
 
-                queryD = {column[0]: value}
-                parameter_L = ['id']
-                rec = self._Single_search(queryD, parameter_L, schema_name[0], table_name)
+            for candidate in candidate_L:
 
-                if rec:
+                for column in unique_columns:
 
-                    if verbose > 2:
+                    # It is not possible to search an fk value in a column that ends with _id, because it is not possible to know the name of the column in the foreign table that should be searched for the value
+                    if column[0].endswith('_id'):
+                        continue
 
-                        msg = '    Found foreign key <%s> in schema.table <%s.%s> ' % (value, schema_name[0], table_name)
+                    queryD = {column[0]: candidate}
+                    parameter_L = ['id']
+                    rec = self._Single_search(queryD, parameter_L, schema_name[0], table_name)
 
-                        print (msg)
+                    if rec:
 
-                    return rec, ''
+                        if verbose > 2 or candidate != value:
+
+                            msg = '    Found foreign key <%s> in schema.table <%s.%s> ' % (candidate, schema_name[0], table_name)
+
+                            if candidate != value:
+                                msg += '(given as <%s>)' % value
+
+                            print (msg)
+
+                        return rec, ''
 
             # A composed name (e.g. sampling_log_name@provision_name) given with an alias or tag for one of its parts
             rec = self._Resolve_composed_name(table_name, value)

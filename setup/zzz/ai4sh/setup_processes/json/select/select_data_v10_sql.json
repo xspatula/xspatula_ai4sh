@@ -255,6 +255,42 @@
               }
             },
             {
+              "parameter": "provision_array",
+              "parameter_type": "array",
+              "required": false,
+              "default_value": "",
+              "hint": "Provisions in priority order (name, alias or tag): per sample and indicator only the first listed provision that has it is kept; unlisted provisions are dropped; empty = all",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "harmonise",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "Harmonise analysis methods (and units) across provisions: none, default (default/harmonise/harmonise_default.json), provision:<name> (that provision as template) or a harmonise JSON path; applied translations are reported in the params JSON",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
+              "parameter": "harmonise_species",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "soil",
+              "hint": "Substance species of the analysis method translations used by harmonise",
+              "schema_table": {
+                "schema": "observation",
+                "table": "sample",
+                "write": false
+              }
+            },
+            {
               "parameter": "texture_class_array",
               "parameter_type": "array",
               "required": false,
