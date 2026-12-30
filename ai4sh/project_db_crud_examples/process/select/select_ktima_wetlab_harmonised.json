@@ -1,0 +1,37 @@
+{
+  "process": [
+    {
+      "process": "select_observations",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "ai4sh-gr-ktima-gerovassiliou 2023",
+        "min_profile": 0,
+        "max_profile": 50,
+        "provision": "",
+        "indicator_array": [
+          "ph-h2o",
+          "n-tot",
+          "som",
+          "c-org",
+          "cec",
+          "p-ext",
+          "sand",
+          "silt",
+          "clay",
+          "caco3-tot",
+          "caco3-act",
+          "n-no3"
+        ],
+        "observation_log_array": "",
+        "harmonise": "default",
+        "harmonise_species": "soil",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "ktima_wetlab_harmonised",
+        "exclude_below_dl": false,
+        "exclude_uncertain": false
+      }
+    }
+  ]
+}
