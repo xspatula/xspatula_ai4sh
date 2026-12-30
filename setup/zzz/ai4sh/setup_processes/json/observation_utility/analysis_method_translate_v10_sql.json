@@ -110,6 +110,22 @@
                 "update": true,
                 "delete": false
               }
+            },
+            {
+              "parameter": "translate_function",
+              "parameter_type": "text",
+              "required": false,
+              "default_value": "none",
+              "hint": "'none' = the formula (value * factor + addon) ** exponent; else the name of a function in src/ai4sh/translate_functions.py (e.g. ece_to_ec15_texture), with the formula as its fallback",
+              "schema_table": {
+                "schema": "observation_utility",
+                "table": "analysis_method_translate",
+                "write": true
+              },
+              "permission": {
+                "update": true,
+                "delete": false
+              }
             }
           ]
         }

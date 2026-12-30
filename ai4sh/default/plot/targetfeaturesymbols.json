@@ -36,6 +36,12 @@
       "label": "Electric cond.",
       "unit": "native"
     },
+    "ec-e": {
+      "color": "dodgerblue",
+      "alpha": 0.2,
+      "label": "Electric cond. (sat. paste)",
+      "unit": "native"
+    },
     "k-ext": {
       "color": "lightcyan",
       "alpha": 0.2,

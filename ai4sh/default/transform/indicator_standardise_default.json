@@ -10,6 +10,8 @@
     "clay (<0.002 mm)": false,
     "ec": false,
     "electrical conductivity": false,
+    "ec-e": false,
+    "electrical conductivity saturated paste": false,
     "k-ext": false,
     "extractable potassium": false,
     "n-tot": false,

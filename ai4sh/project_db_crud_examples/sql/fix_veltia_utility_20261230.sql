@@ -3,9 +3,9 @@
 -- insert_tabular_data is insert-only, so rerunning the utility insert leaves these rows unchanged:
 --   1. ai4sh-veltia c-org: Veltia reports organic matter (Walkley-Black). The OM is now stored as the new indicator
 --      som (method "Walkley-Black veltia"), and c-org = som / 1.724 with method "c-org from som van bemmelen 1.724".
---   2. The 1:1 translation "ec saturated paste o.b. 1.2.311" -> "ec iso 11265:1994" is deleted: a saturated paste
---      extract (ECe) is roughly 5-9 x EC 1:5, depending on texture, so 1:1 is wrong. EC from Veltia and i-bec then
---      keeps its native method (a mixed select asks whether to skip EC).
+--   (A step 2 that deleted the 1:1 EC translation was removed 2026-12-30: the xlsx row is now the texture function
+--    ece_to_ec15_texture, and deleting it would remove that. On a rebuilt database this file is not needed at all:
+--    the xlsx already has the derived c-org method.)
 --
 -- Run AFTER the utility insert (the new method must exist), as the table owner:
 --   psql -h localhost -U karttur -d ai4sh -v ON_ERROR_STOP=1 -f fix_veltia_utility_20261230.sql
@@ -22,12 +22,6 @@ WHERE PI.provision_id = P.id AND PI.indicator_id = I.id
   AND P.name = 'ai4sh veltia' AND I.alias = 'c-org'
   AND lower(AM.name) = 'c-org from som van bemmelen 1.724';
 
--- 2. The wrong 1:1 EC translation
-DELETE FROM observation_utility.analysis_method_translate AS T
-USING observation_utility.analysis_method AS S, observation_utility.analysis_method AS D
-WHERE T.src_analysis_method_id = S.id AND T.dst_analysis_method_id = D.id
-  AND lower(S.name) = 'ec saturated paste o.b. 1.2.311' AND lower(D.name) = 'ec iso 11265:1994';
-
 COMMIT;
 
 -- Check
@@ -38,9 +32,3 @@ INNER JOIN observation_utility.indicator AS I ON I.id = PI.indicator_id
 LEFT JOIN observation_utility.analysis_method AS AM ON AM.id = PI.analysis_method_id
 LEFT JOIN observation_utility.unit AS U ON U.id = PI.unit_id
 WHERE P.name = 'ai4sh veltia' AND I.alias IN ('c-org', 'som');
-
-SELECT S.name AS src, D.name AS dst, T.factor
-FROM observation_utility.analysis_method_translate AS T
-INNER JOIN observation_utility.analysis_method AS S ON S.id = T.src_analysis_method_id
-INNER JOIN observation_utility.analysis_method AS D ON D.id = T.dst_analysis_method_id
-ORDER BY 1;

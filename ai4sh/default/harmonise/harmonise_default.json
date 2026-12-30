@@ -1,5 +1,5 @@
 {
-  "_comment": "Target analysis method and unit per indicator when data from several provisions are combined. Template: the ai4sh-agrolab provision (sand/silt: the ISO 11277 methods of its fine/coarse fractions). An indicator not listed keeps its native method and unit.",
+  "_comment": "Target analysis method and unit per indicator when data from several provisions are combined. Template: the ai4sh-agrolab provision (sand/silt: the ISO 11277 methods of its fine/coarse fractions). An indicator not listed keeps its native method and unit. \"source_indicators\": other indicators harmonised to this one by their analysis method translation (ec-e: saturated paste EC by texture; k-ext: AL-K fitted 0.02909, the row converts mg/100 g to cmol/kg, hence method_unit).",
   "harmonise": {
     "c-org": {
       "analysis_method": "c-org iso 10694:1995",
@@ -27,7 +27,10 @@
     },
     "ec": {
       "analysis_method": "ec iso 11265:1994",
-      "unit": "us*cm^-1"
+      "unit": "us*cm^-1",
+      "source_indicators": [
+        "ec-e"
+      ]
     },
     "fine sand": {
       "analysis_method": "iso sand 11277:1998",
@@ -39,7 +42,12 @@
     },
     "k+": {
       "analysis_method": "k+ iso 11260:2018",
-      "unit": "cmol*kg^-1"
+      "unit": "cmol*kg^-1",
+      "source_indicators": {
+        "k-ext": {
+          "method_unit": "mg*hg^-1"
+        }
+      }
     },
     "mg2+": {
       "analysis_method": "mg2+ iso 11260:2018",

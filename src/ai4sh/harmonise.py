@@ -18,6 +18,18 @@ method (observation_utility.analysis_method_translate, for the substance species
 (value * factor + addon) ** exponent. The method translation is thus defined in the target unit. Every applied
 translation is collected in Harmoniser.report_D, which the processes save in their params/settings JSON.
 
+Function translations (2026-12-30): a method translation row whose translate_function is not 'none' is applied by
+that function of src/ai4sh/translate_functions.py (e.g. ece_to_ec15_texture: EC 1:5 from saturated paste EC by the
+texture of the same sample); it needs the sample ids of the values (Translate sample_ids), else the row formula is used.
+
+Source indicators: a target may list "source_indicators" (e.g. "ec": {..., "source_indicators": ["ec-e"]}); select
+then also retrieves those indicators under the target label and translates them by their analysis method, so a
+different quantity (ECe, AL-K) can be harmonised to the target indicator. As a list, the method translation row is
+defined in the target unit (the unit is translated first, as for any source). As a dict, a source may give
+"method_unit": the unit the row is defined from, when the row converts the unit itself (e.g. "k+": {...,
+"source_indicators": {"k-ext": {"method_unit": "mg*hg^-1"}}}: AL-K mg/100 g -> K+ cmol/kg). The values are then
+translated to method_unit, the row is applied, and the result is in the target unit.
+
 Provision priority (Values_by_priority): per sample and key the value of the first provision in a priority list that
 has it, so data from several laboratories can be combined without mixing two values of the same sample.
 '''
@@ -27,6 +39,7 @@ import pandas as pd
 
 # Application package imports
 from src.ai4sh.feature_symbols import Load_harmonise
+from src.ai4sh.translate_functions import TRANSLATE_FUNCTIONS, Formula
 
 
 class MissingTranslation(Exception):
@@ -106,15 +119,7 @@ class Harmoniser:
         from the DB are tried as well (a job may select by either). fallback_unit: the unit to use when the target has
         none (or native), e.g. from targetfeaturesymbols.
         '''
-        target_D = {}
-
-        for key in (label,) + tuple(a for a in aliases if a) + self._Indicator_names(label):
-
-            if key in (self.targets_D or {}):
-
-                target_D = self.targets_D[key]
-
-                break
+        target_D = self._Target_D(label, aliases)
 
         dst_method = target_D.get('analysis_method') or None
 
@@ -127,6 +132,76 @@ class Harmoniser:
             dst_unit = None
 
         return dst_method, dst_unit
+
+    def _Target_D(self, label, aliases=()):
+        '''The harmonise target dict of an indicator (by label, aliases, or its DB name/alias), {} if none.'''
+
+        for key in (label,) + tuple(a for a in aliases if a) + self._Indicator_names(label):
+
+            if key in (self.targets_D or {}):
+
+                return self.targets_D[key]
+
+        return {}
+
+    def Source_indicators(self, label, aliases=()):
+        '''{indicator name or alias: options} of the indicators whose values are also harmonised to label (target
+        "source_indicators": a name, a list, or a dict with options such as method_unit); {} if none or not
+        harmonising.'''
+
+        if not self.active:
+            return {}
+
+        sources = self._Target_D(label, aliases).get('source_indicators') or {}
+
+        if isinstance(sources, str):
+            sources = [sources]
+
+        if isinstance(sources, dict):
+            return {k: dict(v or {}) for k, v in sources.items()}
+
+        return {k: {} for k in sources}
+
+    def _Sample_texture(self, sample_ids, provision=None):
+        '''{sample_id: (sand, silt, clay)} from the particle size measurements of the samples (any provision; the
+        provision of the translated values first, else the first other provision by name). sand/silt directly or as
+        fine + coarse; replicates are averaged. Samples without a complete texture are left out.'''
+
+        recs = self.pg_ai4sh_C._Retrieve_sample_texture_any(sample_ids, TEXTURE_KEYS, self.pg_session_C)
+
+        by_D = {}
+
+        for sample_id, prov, name, alias, value in recs:
+
+            if value is None:
+                continue
+
+            key = alias if alias in TEXTURE_KEYS else name
+
+            by_D.setdefault(sample_id, {}).setdefault(prov, {}).setdefault(key, []).append(float(value))
+
+        texture_D = {}
+
+        for sample_id, prov_D in by_D.items():
+
+            order = sorted(prov_D, key=lambda p: (p != provision, p))
+
+            for prov in order:
+
+                v_D = {k: sum(v) / len(v) for k, v in prov_D[prov].items()}
+
+                if not Texture_complete(v_D):
+                    continue
+
+                def Part(direct, fine, coarse):
+                    return v_D[direct] if direct in v_D else v_D[fine] + v_D[coarse]
+
+                texture_D[sample_id] = (Part('sand', 'fine sand', 'coarse sand'),
+                                        Part('silt', 'fine silt', 'coarse silt'), v_D['clay'])
+
+                break
+
+        return texture_D
 
     def _Indicator_names(self, label):
         '''(name, alias) of the indicator with name or alias label, from the DB (cached), so a target listed under the
@@ -151,8 +226,15 @@ class Harmoniser:
 
         return cache_D[label]
 
-    def Translate(self, values, label, src_unit, src_method, dst_unit, dst_method, provision=None, report=True):
+    def Translate(self, values, label, src_unit, src_method, dst_unit, dst_method, provision=None, report=True,
+                  sample_ids=None, method_unit=None):
         '''Translate values (scalar or pandas Series) of one source (unit, method) group to the target.
+
+        sample_ids: the sample of each value (aligned with values), for function translations that depend on the
+        sample (e.g. its texture); without them such a function falls back to the row formula.
+        method_unit: the unit the method translation row is defined from, when the row converts the unit itself (a
+        source indicator option, e.g. AL-K mg*hg^-1 -> K+ cmol*kg^-1). The values are translated to method_unit, the
+        row is applied, and the result is taken to be in dst_unit. None: the row is in the target unit (the usual case).
 
         Returns (values, source_D); source_D (method, unit, provision, n, applied translations) is also appended to
         report_D[label], unless report is False (the caller then reports only the values it uses, with Report).
@@ -166,15 +248,26 @@ class Harmoniser:
         if provision:
             source_D['provision'] = provision
 
-        if dst_unit and src_unit and src_unit != dst_unit:
+        if method_unit:
+
+            if not (dst_method and src_method and src_method != dst_method):
+                raise MissingTranslation('analysis method', 'method_unit %s given for indicator %s, but there is no '
+                                         'method translation to apply ("%s" -> "%s")'
+                                         % (method_unit, label, src_method, dst_method))
+
+            source_D['method_unit'] = method_unit
+
+        unit_to = method_unit or dst_unit
+
+        if unit_to and src_unit and src_unit != unit_to:
 
             try:
-                values = self.pg_ai4sh_C._Translate_unit_value(values, src_unit, dst_unit, self.pg_session_C)
+                values = self.pg_ai4sh_C._Translate_unit_value(values, src_unit, unit_to, self.pg_session_C)
 
             except Exception as e:
                 raise MissingTranslation('unit', str(e))
 
-            factor, addon, exponent = self.pg_ai4sh_C._unit_translation_cache[(src_unit, dst_unit)][:3]
+            factor, addon, exponent = self.pg_ai4sh_C._unit_translation_cache[(src_unit, unit_to)][:3]
 
             source_D['unit_translation'] = {'factor': factor, 'addon': addon, 'exponent': exponent}
 
@@ -198,9 +291,31 @@ class Harmoniser:
 
             exponent = 1.0 if trans[2] is None else float(trans[2])
 
-            values = (values * factor + addon) ** exponent
+            row_D = {'factor': factor, 'addon': addon, 'exponent': exponent}
 
-            source_D['method_translation'] = {'factor': factor, 'addon': addon, 'exponent': exponent}
+            function = str(trans[3]).strip().lower() if len(trans) > 3 and trans[3] is not None else 'none'
+
+            if function in ('none', 'null', 'nan', ''):
+
+                values = Formula(values, row_D)
+
+                source_D['method_translation'] = row_D
+
+            else:
+
+                if function not in TRANSLATE_FUNCTIONS:
+
+                    raise MissingTranslation(
+                        'analysis method',
+                        'Unknown translate_function "%s" (%s: "%s" -> "%s", indicator %s); known: %s.'
+                        % (function, self.species, src_method, dst_method, label, sorted(TRANSLATE_FUNCTIONS)))
+
+                context = {'sample_ids': None if sample_ids is None else list(sample_ids), 'provision': provision,
+                           'texture': self._Sample_texture}
+
+                values, detail_D = TRANSLATE_FUNCTIONS[function](values, row_D, context)
+
+                source_D['method_translation'] = dict({'function': function}, **row_D, **detail_D)
 
         elif dst_method and not src_method and self.verbose:
 

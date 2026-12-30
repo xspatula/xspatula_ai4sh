@@ -1123,8 +1123,13 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         harmonise target method; none = native. The applied translations are reported per indicator in the params
         JSON (harmonisation).
 
-        lab_df columns: sample_id, label, value, unit_name (+ method_name, provision_name). Returns (lab_df without
-        unit_name, method_name and provision_name, units_D, skipped labels) or None if the user stops.
+        lab_df columns: sample_id, label, value, unit_name (+ method_name, provision_name, source_indicator). Returns
+        (lab_df without unit_name, method_name, provision_name and source_indicator, units_D, skipped labels) or None
+        if the user stops.
+
+        source_indicator: the indicator of rows retrieved under a target label (harmonise source_indicators, e.g. ec-e
+        under ec). A source group without a translation is dropped with a warning; the rest of the label is kept.
+        Function translations get the sample ids of their rows (e.g. the texture of each sample).
         '''
         target_units_D = Load_target_units(self._Param('targetfeaturesymbols', 'default') or 'default', self.verbose)
 
@@ -1133,11 +1138,11 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         if harmoniser is None:
             return None
 
-        for col in ('method_name', 'provision_name'):
+        for col in ('method_name', 'provision_name', 'source_indicator'):
             if col not in lab_df.columns:
                 lab_df = lab_df.assign(**{col: None})
 
-        skip_labels, units_D = [], {}
+        skip_labels, units_D, drop_index = [], {}, []
 
         for label in list(lab_df['label'].unique()):
 
@@ -1160,20 +1165,39 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
             else:
                 units_D[label] = dst_unit
 
-            groups = lab_df.loc[ind_mask].groupby(['unit_name', 'method_name', 'provision_name'], dropna=False).groups
+            groups = lab_df.loc[ind_mask].groupby(['unit_name', 'method_name', 'provision_name', 'source_indicator'],
+                                                  dropna=False).groups
 
-            for (src_unit, src_method, provision), index in groups.items():
+            for (src_unit, src_method, provision, source), index in groups.items():
 
-                src_unit, src_method, provision = [None if pd.isna(x) else x for x in (src_unit, src_method, provision)]
+                src_unit, src_method, provision, source = [None if pd.isna(x) else x
+                                                           for x in (src_unit, src_method, provision, source)]
 
                 rows = lab_df.index.isin(index)
 
                 try:
 
-                    lab_df.loc[rows, 'value'], _ = harmoniser.Translate(
-                        lab_df.loc[rows, 'value'], label, src_unit, src_method, dst_unit, dst_method, provision)
+                    lab_df.loc[rows, 'value'], source_D = harmoniser.Translate(
+                        lab_df.loc[rows, 'value'], label, src_unit, src_method, dst_unit, dst_method, provision,
+                        report=False, sample_ids=lab_df.loc[rows, 'sample_id'].tolist(),
+                        method_unit=(getattr(self, '_source_options_D', {}).get(source) or {}).get('method_unit')
+                        if source else None)
+
+                    if source:
+                        source_D['source_indicator'] = source
+
+                    harmoniser.Report(label, source_D)
 
                 except MissingTranslation as e:
+
+                    if source:
+
+                        print('    ⚠️  %s\n    Source indicator %s (%s, %d values) left out of %s.'
+                              % (e, source, provision, int(rows.sum()), label))
+
+                        drop_index.extend(index)
+
+                        continue
 
                     print('    ⚠️  %s' % e)
 
@@ -1192,9 +1216,51 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
 
         self.harmonise_param = harmoniser.raw
 
-        lab_df = lab_df[~lab_df['label'].isin(skip_labels)]
+        lab_df = lab_df[~lab_df['label'].isin(skip_labels) & ~lab_df.index.isin(drop_index)]
 
-        return lab_df.drop(columns=['unit_name', 'method_name', 'provision_name']), units_D, skip_labels
+        return lab_df.drop(columns=['unit_name', 'method_name', 'provision_name', 'source_indicator']), units_D, skip_labels
+
+    def _Source_indicator_ids(self, label_D):
+        '''With harmonise: {indicator id: (target label, source indicator)} of the source indicators of the requested
+        labels (harmonise target "source_indicators", e.g. ec-e under ec), retrieved under the target label. A source
+        indicator that is also requested itself stays its own column (an explicit request wins).'''
+
+        harmoniser = self._Harmoniser()
+
+        if harmoniser is None or not harmoniser.active:
+            return {}
+
+        source_D = {}
+
+        for label in list(label_D.values()):
+
+            rec = self._Indicator_record(label)
+
+            for source, options in harmoniser.Source_indicators(label, (rec[1], rec[2]) if rec else ()).items():
+
+                src_rec = self._Indicator_record(source)
+
+                if not src_rec:
+
+                    print('    ⚠️  Source indicator %s of %s (harmonise) not found' % (source, label))
+
+                    continue
+
+                if src_rec[0] in label_D:
+
+                    print('    Source indicator %s of %s is selected itself: kept as its own column, not harmonised '
+                          'to %s' % (source, label, label))
+
+                    continue
+
+                source_D[src_rec[0]] = (label, src_rec[2] or source)
+
+                self.__dict__.setdefault('_source_options_D', {})[src_rec[2] or source] = options
+
+                if self.verbose:
+                    print('    Harmonise: %s also includes %s (source indicator)' % (label, src_rec[2] or source))
+
+        return source_D
 
     def _Indicator_record(self, label):
         '''(id, name, alias, quantity) of the indicator with name or alias label (cached), or None.'''
@@ -1422,6 +1488,10 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
 
             label_D = {f['id']: f['label'] for f in numeric}
 
+            source_D = self._Source_indicator_ids(label_D)
+
+            label_D.update({ind_id: target for ind_id, (target, _src) in source_D.items()})
+
             aggregate = self._Aggregate()
 
             if aggregate is None:
@@ -1442,8 +1512,10 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
                 if not self._Single_observation_log(log_df, ['sample_id', 'label'], 'sample/indicator pairs'):
                     return None
 
-                lab_df = pd.DataFrame([(r[0], label_D[r[1]], r[2], r[3], r[9], r[10]) for r in recs],
-                                      columns=['sample_id', 'label', 'value', 'unit_name', 'method_name', 'provision_name'])
+                lab_df = pd.DataFrame([(r[0], label_D[r[1]], r[2], r[3], r[9], r[10],
+                                        source_D[r[1]][1] if r[1] in source_D else None) for r in recs],
+                                      columns=['sample_id', 'label', 'value', 'unit_name', 'method_name', 'provision_name',
+                                               'source_indicator'])
 
                 translated = self._Translate_units(lab_df)
 
@@ -1994,6 +2066,10 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         # ---- Retrieve: one row per measurement ----
         label_D = {f['id']: f['label'] for f in indicators}
 
+        source_D = self._Source_indicator_ids(label_D)
+
+        label_D.update({ind_id: target for ind_id, (target, _src) in source_D.items()})
+
         recs = self.pg_ai4sh_C._Retrieve_observations_for_scope(
             scope_D, list(label_D), self.pg_session_C, self._Parse_array('observation_log_array'),
             provision[0] if provision else None)
@@ -2007,9 +2083,10 @@ class Process_select(Select_edna_mixin, Identify_covariates_mixin, Select_correl
         obs_cols = ['observation_id', 'sample_id', 'observation_log_name', 'observation_log_tag', 'provision_serial_nr',
                     'subsample', 'replicate', 'observed_at']
 
-        lab_df = pd.DataFrame([r[:8] + (label_D[r[8]], r[9], bool(r[10]), bool(r[11]), r[12], r[13], r[14]) for r in recs],
+        lab_df = pd.DataFrame([r[:8] + (label_D[r[8]], r[9], bool(r[10]), bool(r[11]), r[12], r[13], r[14],
+                                        source_D[r[8]][1] if r[8] in source_D else None) for r in recs],
                               columns=obs_cols + ['label', 'value', 'below_dl', 'uncertain', 'unit_name', 'method_name',
-                                                  'provision_name'])
+                                                  'provision_name', 'source_indicator'])
 
         translated = self._Translate_units(lab_df)
 

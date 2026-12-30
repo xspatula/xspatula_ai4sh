@@ -1,0 +1,19 @@
+{
+  "_comment": "ECe (saturated paste extract) = f x EC 1:5 (1:5 soil:water), f by soil texture. Used by the translate_function ece_to_ec15_texture (src/ai4sh/translate_functions.py): EC1:5 = ECe / f. Source: Slavich P.G. & Petterson G.H. (1993) Estimating the electrical conductivity of saturated paste extracts from 1:5 soil:water suspensions and texture. Aust. J. Soil Res. 31:73-81. Their Australian field texture classes are mapped approximately to USDA classes (from sand/silt/clay of the same sample). heavy clay: clay % at or above heavy_clay_limit. A sample without texture gets the factor of the analysis_method_translate row (0.125 = ECe / 8).",
+  "heavy_clay_limit": 60,
+  "factors": {
+    "sand": 23,
+    "loamy sand": 23,
+    "sandy loam": 14,
+    "loam": 9.5,
+    "silt loam": 9.5,
+    "silt": 9.5,
+    "sandy clay loam": 9.5,
+    "clay loam": 8.6,
+    "silty clay loam": 8.6,
+    "sandy clay": 8.6,
+    "silty clay": 7.5,
+    "clay": 7.5,
+    "heavy clay": 5.8
+  }
+}

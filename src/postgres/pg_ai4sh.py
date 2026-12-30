@@ -712,10 +712,22 @@ class PG_manage_AI4SH:
         return (value * factor + addon) ** exponent
 
     def _Retrieve_method_translation(self, query_D, pg_session_C):
-        '''query_D: {species_name, src_method_name, dst_method_name}. Returns (factor, addon, exponent) of
-        observation_utility.analysis_method_translate, or None if there is no translation.'''
+        '''query_D: {species_name, src_method_name, dst_method_name}. Returns (factor, addon, exponent,
+        translate_function) of observation_utility.analysis_method_translate, or None if there is no translation.
 
-        sql = "SELECT AMT.factor, AMT.addon, AMT.exponent \
+        translate_function (2026-12-31): 'none' = the formula (v * factor + addon) ** exponent, else the name of a
+        function in src/ai4sh/translate_functions.py. A database without the column (before
+        add_translate_function_20261231.sql) gives 'none'.'''
+
+        if not hasattr(self, '_translate_function_col'):
+
+            self._translate_function_col = bool(pg_session_C._Execute_search_all_sql(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'observation_utility' \
+                AND table_name = 'analysis_method_translate' AND column_name = 'translate_function';", []))
+
+        function_col = 'AMT.translate_function' if self._translate_function_col else "'none'"
+
+        sql = "SELECT AMT.factor, AMT.addon, AMT.exponent, " + function_col + " \
             FROM observation_utility.analysis_method_translate AS AMT \
             INNER JOIN observation_utility.species AS SP ON AMT.species_id = SP.id \
             INNER JOIN observation_utility.analysis_method AS SRC ON AMT.src_analysis_method_id = SRC.id \
@@ -1916,6 +1928,23 @@ class PG_manage_AI4SH:
             ORDER BY OO.sample_id, OO.subsample, OO.replicate, OUI.name;'
 
         params = [[int(i) for i in sample_ids], int(provision_id), list(indicators), list(indicators)]
+
+        return pg_session_C._Execute_search_all_sql(sql, params) or []
+
+    def _Retrieve_sample_texture_any(self, sample_ids, indicators, pg_session_C):
+        '''Particle size measurements of the samples from all provisions (for texture-dependent translations):
+        (sample id, provision name, indicator name, indicator alias, value), one row per measurement.'''
+
+        sql = 'SELECT OO.sample_id, OUP.name, OUI.name, OUI.alias, OOM.value \
+            FROM observation.observation_measurement AS OOM \
+            INNER JOIN observation.observation AS OO ON OO.id = OOM.observation_id \
+            INNER JOIN observation.observation_log AS OOL ON OOL.id = OO.observation_log_id \
+            INNER JOIN observation_utility.provision AS OUP ON OUP.id = OOL.provision_id \
+            INNER JOIN observation_utility.indicator AS OUI ON OUI.id = OOM.indicator_id \
+            WHERE OO.sample_id = ANY(%s) AND (OUI.name = ANY(%s) OR OUI.alias = ANY(%s)) \
+            ORDER BY OO.sample_id, OUP.name, OUI.name;'
+
+        params = [[int(i) for i in sample_ids], list(indicators), list(indicators)]
 
         return pg_session_C._Execute_search_all_sql(sql, params) or []
 

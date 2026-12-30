@@ -22,6 +22,7 @@
           "clay",
           "caco3-tot",
           "caco3-act",
+          "ec",
           "n-no3"
         ],
         "observation_log_array": "",

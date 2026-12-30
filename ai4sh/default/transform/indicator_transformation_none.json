@@ -80,6 +80,22 @@
       "yeojohnson": false,
       "quantile": false
     },
+    "ec-e": {
+      "log": false,
+      "sqrt": false,
+      "reciprocal": false,
+      "boxcox": false,
+      "yeojohnson": false,
+      "quantile": false
+    },
+    "electrical conductivity saturated paste": {
+      "log": false,
+      "sqrt": false,
+      "reciprocal": false,
+      "boxcox": false,
+      "yeojohnson": false,
+      "quantile": false
+    },
     "k-ext": {
       "log": false,
       "sqrt": false,
