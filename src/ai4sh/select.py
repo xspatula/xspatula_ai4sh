@@ -146,7 +146,7 @@ MISSING_VALUE_CODES = {-9999.0, -999.0, -888.0}
 _FRACTION_RANGE_D = {
     'weight percent': (0, 100), 'volume percent': (0, 100), 'percent': (0, 100),
     'weight permill': (0, 1000), 'volume permill': (0, 1000), 'permill': (0, 1000),
-    'g*kg^-1': (0, 1000), 'mg*g^-1': (0, 1000), 'mg*kg^-1': (0, 1e6), 'ug*g^-1': (0, 1e6),
+    'g*kg^-1': (0, 1000), 'mg*g^-1': (0, 1000), 'mg*hg^-1': (0, 1e5), 'mg*kg^-1': (0, 1e6), 'ug*g^-1': (0, 1e6),
     'vol*vol^-1': (0, 1), 'ph': (0, 14), 'kelvin': (0, None), 'celsius': (-273.15, None),
 }
 

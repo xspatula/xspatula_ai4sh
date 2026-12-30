@@ -703,7 +703,7 @@ class PG_manage_AI4SH:
 
         factor, addon, exponent, process = trans
 
-        if process and process != 'None':
+        if process and str(process).strip().lower() not in ('none', 'null', 'nan'):
 
             raise NotImplementedError(
                 'Unit translation "%s" -> "%s" uses process "%s", which is not yet implemented.'

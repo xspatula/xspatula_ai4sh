@@ -55,7 +55,7 @@
     },
     "p-ext": {
       "analysis_method": "p-ext iso 11263:1994",
-      "unit": "mg*g^-1"
+      "unit": "mg*kg^-1"
     },
     "ph-h2o": {
       "analysis_method": "iso ph 10390:2005",

@@ -1,0 +1,34 @@
+{
+  "process": [
+    {
+      "process": "select_observations",
+      "overwrite": true,
+      "parameters": {
+        "dataset": "ai4sh",
+        "campaign": "",
+        "sampling_log": "ai4sh-se-loennstorp 2024",
+        "min_profile": 0,
+        "max_profile": 50,
+        "provision": "",
+        "indicator_array": [
+          "ph-h2o",
+          "n-tot",
+          "c-tot",
+          "c-org",
+          "p-ext",
+          "k-ext",
+          "p-hcl",
+          "k-hcl",
+          "k+"
+        ],
+        "observation_log_array": "",
+        "harmonise": "default",
+        "harmonise_species": "soil",
+        "output_root_fp": "./project_db_crud_examples/data",
+        "output_name": "loennstorp_wetlab_harmonised",
+        "exclude_below_dl": false,
+        "exclude_uncertain": false
+      }
+    }
+  ]
+}
